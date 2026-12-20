@@ -49,6 +49,24 @@ button.warn { background:#6b2a24; border-color:#a8483c; }
 .ib.new { background:#3a33201a; } .ib.new .tx::before { content:"● "; color:#e2c77e; font-size:10px; }
 #bottom { position:fixed; left:0; right:0; bottom:0; padding:8px 10px calc(env(safe-area-inset-bottom) + 8px); pointer-events:none; }
 #bottom > * { pointer-events:auto; }
+#mapbar { margin-bottom:6px; display:flex; flex-direction:column; align-items:flex-start; gap:5px; pointer-events:none; }
+#mapbar > * { pointer-events:auto; }
+#mmRow { display:flex; align-items:center; gap:3px; background:#1e1d19e6; border:1px solid #8f7634; border-radius:11px; padding:3px; box-shadow:0 2px 10px #0009; }
+#mmRow span { font-size:11px; color:var(--dim); padding:0 5px 0 6px; }
+#mmRow button, #legend .bt button { font-size:13px; padding:5px 9px; border-radius:8px; background:transparent; border:1px solid transparent; }
+#mmRow button.on, #legend .bt button.on { background:linear-gradient(#6b5a24,#4e421b); border-color:#c9a64a; color:#fff3cf; font-weight:700; }
+#legend { display:none; background:#1e1d19ee; border:1px solid #4a4636; border-radius:11px; padding:6px 9px; font-size:12.5px; max-width:100%; box-shadow:0 2px 10px #0009; }
+#legend > div + div { margin-top:4px; }
+#legend .lgt { display:flex; align-items:center; gap:6px; flex-wrap:wrap; }
+#legend .lgt img { width:24px; height:16px; border:1px solid #000; }
+#legend .lgt small { color:var(--dim); font-size:11px; }
+#legend .lgt button { font-size:12px; padding:3px 8px; }
+#legend .bt { display:flex; gap:3px; flex-wrap:wrap; }
+.lg { display:inline-flex; align-items:center; gap:4px; margin-right:9px; white-space:nowrap; line-height:1.7; }
+.lg i { width:12px; height:12px; border-radius:3px; border:1px solid #000; display:inline-block; }
+#legend .grad { display:flex; align-items:center; gap:5px; font-size:11px; color:var(--dim); }
+#legend .grad i { width:70px; height:10px; border-radius:3px; border:1px solid #000; background:linear-gradient(90deg,rgb(212,52,40),rgb(128,128,122)); }
+#legend .grad i.p { background:linear-gradient(90deg,rgb(128,128,122),rgb(60,182,78)); }
 #card { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:12px; max-height:52vh; overflow:auto; margin-bottom:8px; display:none; box-shadow:0 4px 18px #000a; }
 #card h3 { margin:0 0 4px; font-size:18px; display:flex; align-items:center; gap:8px; }
 #card h3 img { height:20px; border:1px solid #000; }
@@ -86,7 +104,7 @@ button.warn { background:#6b2a24; border-color:#a8483c; }
 <div id="top"><button id="meBtn"><img id="myFlag" alt=""><div id="res"></div></button><button class="tb" id="bDip"><b>&#x2696;&#xFE0E;</b>외교<i id="nDip"></i></button><button class="tb" id="bLog"><b>&#x2709;&#xFE0E;</b>소식<i id="nLog"></i></button><button class="tb" id="bMenu"><b>☰</b>메뉴</button></div>
 <div id="toasts"></div>
 <div id="hint"></div>
-<div id="bottom"><div id="card"></div><div id="endbar"><button class="main" id="bEnd">이번 달 마치기</button></div></div>
+<div id="bottom"><div id="mapbar"><div id="mmRow"><span>지도</span><button data-mm="pol" class="on">정치</button><button data-mm="dip">외교</button><button data-mm="rel">관계도</button><button data-mm="bld">건물</button></div><div id="legend"></div></div><div id="card"></div><div id="endbar"><button class="main" id="bEnd">이번 달 마치기</button></div></div>
 <div class="sheet" id="sheet"><div id="sheetIn"></div></div>
 <div id="start"></div>
 <div id="loading">지도를 불러오는 중…</div>

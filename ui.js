@@ -31,17 +31,18 @@ const img = src => new Promise((ok, no) => { const i = new Image(); i.onload = (
 
 // ---------- 지도 합성 (나라 색 + 국경)
 function recompose(force) {
-  const key = S.regions.map(r => r.owner).join(',');
+  const col = regionColors();
+  const key = mapMode + '|' + S.regions.map((r, i) => r.owner + col[i].join('.')).join(',');
   if (!force && key === ownerKey) return; ownerKey = key;
-  const col = S.regions.map(r => D.nations[r.owner].color);
   const own = new Uint8Array(D.regions.length + 1); const keys = Object.keys(D.nations); const ki = {}; keys.forEach((k, i) => ki[k] = i + 1);
   S.regions.forEach((r, i) => own[i + 1] = ki[r.owner]);
+  const pol = mapMode === 'pol', kb = pol ? 0.42 : 0.18, kc = 1 - kb, lo = pol ? 0.22 : 0.62, hi = pol ? 1.05 : 0.6;
   const out = compCtx.createImageData(W, H), o = out.data, b = baseData.data;
   for (let p = 0, q = 0; p < W * H; p++, q += 4) {
     const r = regArr[p];
     if (!r) { o[q] = b[q]; o[q + 1] = b[q + 1]; o[q + 2] = b[q + 2]; o[q + 3] = 255; continue; }
-    const c = col[r - 1], l = 0.22 + 1.05 * lum[p];
-    o[q] = b[q] * 0.42 + c[0] * l * 0.58; o[q + 1] = b[q + 1] * 0.42 + c[1] * l * 0.58; o[q + 2] = b[q + 2] * 0.42 + c[2] * l * 0.58; o[q + 3] = 255;
+    const c = col[r - 1], l = lo + hi * lum[p];
+    o[q] = b[q] * kb + c[0] * l * kc; o[q + 1] = b[q + 1] * kb + c[1] * l * kc; o[q + 2] = b[q + 2] * kb + c[2] * l * kc; o[q + 3] = 255;
   }
   // 국경: 주인이 다른 이웃 칸
   for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) {
@@ -52,13 +53,68 @@ function recompose(force) {
   compCtx.putImageData(out, 0, 0);
 }
 
+// ---------- 지도 종류 (정치 / 외교 / 관계도 / 건물)
+let mapMode = 'pol', focus = null, bldType = 'castle';
+const DIPC = { focus: [240, 225, 170], ally: [70, 175, 80], pass: [228, 204, 60], threat: [238, 132, 40], war: [208, 52, 42], peace: [66, 118, 214], none: [118, 118, 114] };
+const DIPN = { ally: '동맹', pass: '통행권', threat: '위협·적대', war: '전쟁', peace: '불가침·휴전', none: '그 밖' };
+const BLDC = { has: [80, 196, 92], no: [150, 150, 144], cant: [46, 46, 50] };
+function focusK() { if (!focus || !S.nations[focus] || !S.nations[focus].alive) focus = S.player; return focus; }
+function hostileSet(f) {
+  const s = new Set();
+  for (const l of S.log) if (l.t >= S.turn - 6 && /^(insult|threat|pillage)$/.test(l.act || '') && l.who && l.who.includes(f)) s.add(l.who[0] === f ? l.who[1] : l.who[0]);
+  return s;
+}
+function dipStatus(f, o, hs) {
+  if (R.atWar(S, f, o)) return 'war';
+  if (R.allied(S, f, o)) return 'ally';
+  if (S.rel[f][o] < -50 || hs.has(o)) return 'threat';
+  if (S.nap[f][o] > S.turn || (S.truce[f][o] != null && S.truce[f][o] > S.turn)) return 'peace';
+  if (S.pass[f][o]) return 'pass';
+  return 'none';
+}
+function relCol(v) {
+  const t = Math.max(-1, Math.min(1, v / 100)), g = [128, 128, 122];
+  const e = t < 0 ? [212, 52, 40] : [60, 182, 78], a = Math.abs(t);
+  return g.map((x, i) => Math.round(x + (e[i] - x) * a));
+}
+function canHave(i, b) { const d = D.regions[i]; return b === 'port' ? d.coastal : b === 'mine' ? d.terrain === 'mount' : b === 'farm' ? d.terrain === 'plain' : true; }
+function regionColors() {
+  if (mapMode === 'pol') return S.regions.map(r => D.nations[r.owner].color);
+  if (mapMode === 'bld') return S.regions.map((r, i) => r.b.includes(bldType) ? BLDC.has : canHave(i, bldType) ? BLDC.no : BLDC.cant);
+  const f = focusK();
+  if (mapMode === 'rel') return S.regions.map(r => r.owner === f ? DIPC.focus : relCol(S.rel[f][r.owner]));
+  const hs = hostileSet(f);
+  return S.regions.map(r => r.owner === f ? DIPC.focus : DIPC[dipStatus(f, r.owner, hs)]);
+}
+function dot(c, t) { return `<span class="lg"><i style="background:rgb(${c.join(',')})"></i>${t}</span>`; }
+function mapBar() {
+  if (!S) return;
+  document.querySelectorAll('#mmRow button').forEach(b => b.classList.toggle('on', b.dataset.mm === mapMode));
+  const el = $('legend'); let h = '';
+  if (mapMode === 'dip' || mapMode === 'rel') {
+    const f = focusK();
+    h += `<div class="lgt"><img src="mini-${f}.png" alt=""><b>${R.nm(f)}</b> 기준 <small>· 지역을 누르면 그 나라 기준으로 바뀌어요</small>${f !== S.player ? ` <button data-me="1">우리 나라</button>` : ''}</div>`;
+    if (mapMode === 'dip') { const hs = hostileSet(f); const cnt = {}; for (const k in S.nations) if (k !== f && S.nations[k].alive) { const s = dipStatus(f, k, hs); cnt[s] = (cnt[s] || 0) + 1; }
+      h += `<div>${['ally', 'pass', 'peace', 'threat', 'war', 'none'].map(s => dot(DIPC[s], DIPN[s] + (cnt[s] ? ' ' + cnt[s] : ''))).join('')}</div>`; }
+    else h += `<div class="grad"><span>−100</span><i></i><span>0</span><i class="p"></i><span>+100</span></div>`;
+  } else if (mapMode === 'bld') {
+    const all = S.regions.filter(r => r.b.includes(bldType)).length, my = S.regions.filter(r => r.owner === S.player && r.b.includes(bldType)).length;
+    h += `<div class="bt">${['castle', 'farm', 'factory', 'port', 'mine'].map(b => `<button data-bt="${b}" class="${b === bldType ? 'on' : ''}">${R.BNAME[b]}</button>`).join('')}</div>`;
+    h += `<div>${dot(BLDC.has, `있음 ${all}곳 (우리 ${my})`)}${dot(BLDC.no, '없음')}${dot(BLDC.cant, '지을 수 없는 지형')}</div>`;
+  }
+  el.innerHTML = h; el.style.display = h ? 'block' : 'none';
+}
+function setMapMode(m) { mapMode = m; if (m === 'dip' || m === 'rel') focusK(); recompose(); mapBar(); draw(); }
+$('mmRow').addEventListener('click', e => { const b = e.target.closest('button'); if (b && b.dataset.mm) setMapMode(b.dataset.mm); });
+$('legend').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.bt) bldType = b.dataset.bt; if (b.dataset.me) focus = S.player; recompose(); mapBar(); draw(); });
+
 // ---------- 그리기
 function resize() { vw = innerWidth; vh = innerHeight; cv.width = vw * dpr; cv.height = vh * dpr; clampView(); draw(); }
 function clampView() {
   const min = Math.max(vw / W, vh / H) * 0.98; view.s = Math.max(min * 0.75, Math.min(3, view.s));
   const mw = W * view.s, mh = H * view.s;
   view.x = mw <= vw ? (vw - mw) / 2 : Math.min(0, Math.max(vw - mw, view.x));
-  const tb = ($('top').offsetHeight || 60) + 4; view.y = mh <= vh - tb ? tb + (vh - tb - mh) / 2 : Math.min(tb, Math.max(vh - mh - 90, view.y));
+  const tb = ($('top').offsetHeight || 60) + 4; view.y = mh <= vh - tb ? tb + (vh - tb - mh) / 2 : Math.min(tb, Math.max(vh - mh - 150, view.y));
 }
 function capPos(k) { const n = S.nations[k], d = D.nations[k]; return n.cap === n.capOrig ? [d.cx, d.cy] : [D.regions[n.cap].x, D.regions[n.cap].y]; }
 function star(x, y, r) { ctx.beginPath(); for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? r * 0.42 : r; ctx.lineTo(x + rr * Math.cos(a), y + rr * Math.sin(a)); } ctx.closePath(); ctx.fillStyle = '#f4f0e4'; ctx.fill(); ctx.lineWidth = 1.6; ctx.strokeStyle = '#141210'; ctx.stroke(); }
@@ -145,7 +201,7 @@ function mySheet() {
   sheetOpen(h); sheetHandler = b => { if (b.dataset.x) return sheetClose(); if (b.dataset.n) nationSheet(b.dataset.n); };
 }
 function hint(t, ms) { const h = $('hint'); h.textContent = t; h.style.display = 'block'; clearTimeout(hintT); if (ms !== 0) hintT = setTimeout(() => h.style.display = 'none', ms || 2400); }
-function refresh() { recompose(); topBar(); draw(); if (sel) (sel.sea ? seaCard : regionCard)(sel.i); }
+function refresh() { recompose(); topBar(); mapBar(); draw(); if (sel) (sel.sea ? seaCard : regionCard)(sel.i); }
 
 // ---------- 지역 카드
 const card = $('card');
@@ -253,6 +309,7 @@ function tap(sx, sy) {
     if (m.kind === 'land') { const e = R.land(S, me, m.from, h.i); if (e) hint(e); else afterAction(); return regionCard(h.i); }
     if (m.kind === 'pillage') { const e = R.pillage(S, me, m.from, h.i); if (e) hint(e); else afterAction(); return seaCard(m.from); }
   }
+  if (h && !h.sea && (mapMode === 'dip' || mapMode === 'rel')) { const o = S.regions[h.i].owner; focus = o; hideCard(); recompose(); mapBar(); draw(); return; }
   if (!h) return hideCard();
   if (sel && sel.i === h.i && !!sel.sea === !!h.sea) return hideCard();
   (h.sea ? seaCard : regionCard)(h.i);
@@ -403,7 +460,7 @@ function exportSave() {
 $('file').onchange = async e => {
   const f = e.target.files[0]; if (!f) return; e.target.value = '';
   try { const j = JSON.parse(await f.text()); const st = j.state || j; if (!st.regions || !st.nations || st.regions.length !== D.regions.length) throw new Error('이 게임의 세이브가 아닙니다');
-    S = st; save(); sheetClose(); $('start').style.display = 'none'; ownerKey = ''; centerOn(S.nations[S.player].cap); refresh(); hint('백업을 불러왔습니다', 2500);
+    mapMode = 'pol'; focus = null; S = st; save(); sheetClose(); $('start').style.display = 'none'; ownerKey = ''; centerOn(S.nations[S.player].cap); refresh(); hint('백업을 불러왔습니다', 2500);
   } catch (err) { hint('불러오기 실패: ' + err.message, 5000); }
 };
 
@@ -419,11 +476,11 @@ function startScreen(force) {
   h += `<div class="row" style="justify-content:center;margin-bottom:14px"><button id="imp">백업 불러오기</button></div><div class="grid">`;
   h += keys.map(k => { const n = D.nations[k]; const cnt = D.regions.filter(r => r.owner === k).length; return `<div class="pick" data-k="${k}"><img src="flag-${k}.png" alt=""><b>${n.name}</b><small>${tiers[n.tier]} · ${n.pers} · 지역 ${cnt}</small></div>`; }).join('');
   h += `</div>`; el.innerHTML = h;
-  if ($('cont')) $('cont').onclick = () => { S = saved; el.style.display = 'none'; ownerKey = ''; centerOn(S.nations[S.player].cap); refresh(); pendingSheet() || checkOver(); };
+  if ($('cont')) $('cont').onclick = () => { mapMode = 'pol'; focus = null; S = saved; el.style.display = 'none'; ownerKey = ''; centerOn(S.nations[S.player].cap); refresh(); pendingSheet() || checkOver(); };
   $('imp').onclick = () => $('file').click();
   el.querySelectorAll('.pick').forEach(p => p.onclick = () => {
     if (p.dataset.sure !== '1') { el.querySelectorAll('.pick').forEach(q => { q.dataset.sure = ''; q.style.borderColor = ''; }); p.dataset.sure = '1'; p.style.borderColor = '#e2c77e'; p.querySelector('small').textContent = '한 번 더 누르면 시작'; return; }
-    S = R.newGame(p.dataset.k); save(); el.style.display = 'none'; ownerKey = ''; centerOn(S.nations[S.player].cap); refresh(); hint(`${R.nm(S.player)}의 군주가 되었다. 지역을 눌러 보세요.`, 4000);
+    mapMode = 'pol'; focus = null; S = R.newGame(p.dataset.k); save(); el.style.display = 'none'; ownerKey = ''; centerOn(S.nations[S.player].cap); refresh(); hint(`${R.nm(S.player)}의 군주가 되었다. 지역을 눌러 보세요.`, 4000);
   });
 }
 
