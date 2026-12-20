@@ -161,7 +161,7 @@ function regionCard(i) {
   if (units.length) h += `<div class="lbl">주둔 군대</div>` + units.map(n => `<div>${flagImg(n).replace('<img', '<img style="height:14px;vertical-align:-2px;border:1px solid #000"')} ${R.nm(n)}: ${unitLine(r.u[n])}</div>`).join('');
   if (mine) {
     h += `<div class="lbl">짓기 ${r.act ? '(이번 달 행동 끝)' : ''}</div><div class="row">`;
-    for (const b of ['castle','farm','factory','port','mine']) { const e = R.canBuild(S, me, i, b); if (e === '이미 있다' || (e && /지역에만/.test(e))) continue; h += `<button data-b="${b}" ${e ? 'disabled' : ''} title="${e || ''}">${R.BNAME[b]} ${R.COST[b].gold}</button>`; }
+    for (const b of ['castle','farm','factory','port','mine']) { const e = R.canBuild(S, me, i, b); if (e === '이미 있다' || (e && /지역에만|버나드만/.test(e))) continue; h += `<button data-b="${b}" ${e ? 'disabled' : ''} title="${e || ''}">${R.BNAME[b]} ${R.COST[b].gold}</button>`; }
     h += `</div><div class="lbl">모집</div><div class="row">`;
     for (const t of ['inf','cav','sie','ship']) { const e = R.canRecruit(S, me, i, t, 1); if (e && /공장|항구/.test(e)) continue; const c = R.COST[t]; h += `<button data-r="${t}" ${e ? 'disabled' : ''}>${R.UNAME[t]} 금${c.gold}${c.iron ? '·철' + c.iron : ''}</button>`; }
     h += `</div>`;
@@ -348,6 +348,7 @@ function helpSheet() {
   · 한 턴은 한 달, 5년(60턴)이 지나면 점수로 끝난다. 대륙 절반을 차지하거나 다른 나라 수도 자리 5곳을 차지하면 바로 이긴다.<br>
   · 지역마다 한 달에 한 번 건물 짓기나 모집을 할 수 있다. 건물은 지역마다 2개까지(수도는 제한 없음).<br>
   · 수입: 지역 금 1(사막 0), 항구 +1, 공장 +2, 농장 +2, 광산은 철 +2. 유닛마다 매달 금 1의 유지비.<br>
+  · 공장은 버나드만 새로 지을 수 있다. 다른 나라는 수도에 처음부터 있는 공장(또는 점령한 공장)에서만 기병·공성병기를 모집한다.<br>
   · 전투: 공격력 합 vs 방어력 합(지형·성 보너스). 진 쪽은 절반을, 이긴 쪽은 4분의 1을 잃는다. 성은 2개월 포위해야 함락(공성병기가 있으면 1개월).<br>
   · 외교: 관계도 −50 미만이면 정당한 전쟁, 그 위에서 선전포고하면 모든 나라와 −30. 모욕·위협은 같은 나라에 3개월에 한 번.<br>
   · 남의 땅은 통행권·동맹·전쟁이 있어야 지날 수 있다. 함선 1척에 2부대를 태운다.<br>

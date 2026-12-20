@@ -18,6 +18,9 @@ const CAPB = {
   saku: ['castle','factory'], lido: ['castle','factory','mine'], band: ['castle','factory','port','farm'], haken: ['castle','factory','farm'],
   porta: ['castle','factory','mine'], raba: ['castle','factory'], roco: ['castle','factory','port','farm'], arsen: ['castle','factory','port','farm'], falc: ['castle','factory','port','farm'],
 };
+// 나라별 시작 보정 (시타·버나드는 36턴에 군비를 받으므로 약하게, 지노는 조금 강하게)
+const ADJ = { sita: { gold: -10, iron: -2, inf: -2, cav: -1 }, bern: { gold: -10, iron: -2, inf: -2, cav: -1 }, seit: { gold: -5, inf: -1 },
+  zino: { gold: 30, iron: 6, inf: 5, cav: 2, extra: 4, farm: true } };
 const INVADE = { sita: [['moiz','ringo','tant'], ['roco','moher']], bern: [['band','lido','raba','falc'], ['seit','porta']] };
 const MAXT = 60, CAP_STACK = 10;
 
@@ -33,7 +36,8 @@ function newGame(player, seed) {
     regions: [], seas: [], log: [], pending: [], over: null, flags: {} };
   for (const k in D.nations) {
     const n = D.nations[k], st = START[n.tier];
-    S.nations[k] = { gold: st.gold, iron: st.iron, pers: n.pers, alive: true, cap: n.cap, capOrig: n.cap, cd: {}, warStart: {}, lostAt: {}, gift: -9 };
+    const aj = ADJ[k] || {};
+    S.nations[k] = { gold: st.gold + (aj.gold || 0), iron: st.iron + (aj.iron || 0), pers: n.pers, alive: true, cap: n.cap, capOrig: n.cap, cd: {}, warStart: {}, lostAt: {}, gift: -9 };
     S.rel[k] = {}; S.war[k] = {}; S.pass[k] = {}; S.nap[k] = {}; S.ally[k] = {}; S.truce[k] = {};
   }
   for (const a in S.nations) for (const b in S.nations) if (a !== b) S.rel[a][b] = 0;
@@ -46,11 +50,14 @@ function newGame(player, seed) {
   for (const k in S.nations) {
     const n = S.nations[k], st = START[D.nations[k].tier], r = S.regions[n.cap];
     r.b = CAPB[k].slice();
-    addU(S, n.cap, k, 'inf', st.inf); addU(S, n.cap, k, 'cav', st.cav);
+    const aj = ADJ[k] || {};
+    addU(S, n.cap, k, 'inf', st.inf + (aj.inf || 0)); addU(S, n.cap, k, 'cav', st.cav + (aj.cav || 0));
     const ships = st.ship + (k === 'falc' ? 2 : 0);
     if (ships && r.b.includes('port') && D.regions[n.cap].sea.length) addF(S, D.regions[n.cap].sea[0], k, { ship: ships });
   }
   for (const k in D.bonus) { const bb = D.bonus[k]; if (bb.mine != null) S.regions[bb.mine].b.push('mine'); if (bb.port != null) S.regions[bb.port].b.push('port'); }
+  for (const k in ADJ) if (ADJ[k].extra && D.bonus[k] && D.bonus[k].port != null) addU(S, D.bonus[k].port, k, 'inf', ADJ[k].extra); // 지노: 보너스 항구에 수비대
+  for (const k in ADJ) if (ADJ[k].farm && D.bonus[k] && D.bonus[k].port != null && !S.regions[D.bonus[k].port].b.includes('farm') && D.regions[D.bonus[k].port].terrain === 'plain') S.regions[D.bonus[k].port].b.push('farm'); // 지노: 지나 평야 농장
   resetReady(S); income(S); log(S, 'info', `${jo(nm(S.player), '으로/로')} 새 게임을 시작했다. 1년 1월.`);
   return S;
 }
@@ -111,6 +118,7 @@ function canBuild(S, k, ri, b) {
   if (b === 'port' && !dr.coastal) return '해안 지역에만 지을 수 있다';
   if (b === 'mine' && dr.terrain !== 'mount') return '산맥 지역에만 지을 수 있다';
   if (b === 'farm' && dr.terrain !== 'plain') return '평지 지역에만 지을 수 있다';
+  if (b === 'factory' && k !== 'bern') return '공장은 버나드만 지을 수 있다';
   if (n.gold < COST[b].gold) return '금이 모자라다';
   return null;
 }
