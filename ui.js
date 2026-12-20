@@ -1,0 +1,376 @@
+// 시드2 대륙 전략 — 화면
+(() => {
+'use strict';
+const $ = id => document.getElementById(id);
+const R = window.Rules;
+const SAVE = 'seed2strat-save';
+let D, S = null, W, H, regArr, seaArr, idIdx = {}, baseData, lum, comp, compCtx, ownerKey = '';
+const flags = {};
+const cv = $('map'), ctx = cv.getContext('2d');
+let dpr = Math.min(window.devicePixelRatio || 1, 2), vw = 0, vh = 0;
+let view = { s: 0.6, x: 0, y: 0 }, sel = null, mode = null, hintT = 0;
+
+// ---------- 불러오기
+async function boot() {
+  D = await (await fetch('data.json')).json(); R.setData(D);
+  W = D.W; H = D.H; D.regions.forEach((r, i) => idIdx[r.id] = i);
+  const [base, label] = await Promise.all([img('base.jpg'), img('label.png')]);
+  for (const k in D.nations) { flags[k] = new Image(); flags[k].src = `flag-${k}.png`; }
+  const c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d', { willReadFrequently: true });
+  x.drawImage(label, 0, 0); const L = x.getImageData(0, 0, W, H).data;
+  regArr = new Uint8Array(W * H); seaArr = new Uint8Array(W * H);
+  for (let p = 0, q = 0; p < W * H; p++, q += 4) { const v = L[q]; regArr[p] = v && idIdx[v] != null ? idIdx[v] + 1 : 0; seaArr[p] = L[q + 1]; }
+  x.drawImage(base, 0, 0); baseData = x.getImageData(0, 0, W, H);
+  lum = new Float32Array(W * H); const b = baseData.data;
+  for (let p = 0, q = 0; p < W * H; p++, q += 4) lum[p] = (b[q] + b[q + 1] + b[q + 2]) / 765;
+  comp = document.createElement('canvas'); comp.width = W; comp.height = H; compCtx = comp.getContext('2d');
+  $('loading').style.display = 'none';
+  resize(); startScreen();
+}
+const img = src => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = src; });
+
+// ---------- 지도 합성 (나라 색 + 국경)
+function recompose(force) {
+  const key = S.regions.map(r => r.owner).join(',');
+  if (!force && key === ownerKey) return; ownerKey = key;
+  const col = S.regions.map(r => D.nations[r.owner].color);
+  const own = new Uint8Array(D.regions.length + 1); const keys = Object.keys(D.nations); const ki = {}; keys.forEach((k, i) => ki[k] = i + 1);
+  S.regions.forEach((r, i) => own[i + 1] = ki[r.owner]);
+  const out = compCtx.createImageData(W, H), o = out.data, b = baseData.data;
+  for (let p = 0, q = 0; p < W * H; p++, q += 4) {
+    const r = regArr[p];
+    if (!r) { o[q] = b[q]; o[q + 1] = b[q + 1]; o[q + 2] = b[q + 2]; o[q + 3] = 255; continue; }
+    const c = col[r - 1], l = 0.22 + 1.05 * lum[p];
+    o[q] = b[q] * 0.42 + c[0] * l * 0.58; o[q + 1] = b[q + 1] * 0.42 + c[1] * l * 0.58; o[q + 2] = b[q + 2] * 0.42 + c[2] * l * 0.58; o[q + 3] = 255;
+  }
+  // 국경: 주인이 다른 이웃 칸
+  for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) {
+    const p = y * W + x, r = regArr[p]; if (!r) continue; const a = own[r];
+    const n1 = regArr[p + 1], n2 = regArr[p + W];
+    if ((n1 && own[n1] !== a) || (n2 && own[n2] !== a)) for (const d of [0, -1, -W, 1, W]) { const qq = (p + d) * 4; if (regArr[p + d]) { o[qq] = o[qq] * 0.15 + 22; o[qq + 1] = o[qq + 1] * 0.15 + 17; o[qq + 2] = o[qq + 2] * 0.15 + 14; } }
+  }
+  compCtx.putImageData(out, 0, 0);
+}
+
+// ---------- 그리기
+function resize() { vw = innerWidth; vh = innerHeight; cv.width = vw * dpr; cv.height = vh * dpr; clampView(); draw(); }
+function clampView() {
+  const min = Math.max(vw / W, vh / H) * 0.98; view.s = Math.max(min * 0.75, Math.min(3, view.s));
+  const mw = W * view.s, mh = H * view.s;
+  view.x = mw <= vw ? (vw - mw) / 2 : Math.min(0, Math.max(vw - mw, view.x));
+  view.y = mh <= vh ? (vh - mh) / 2 : Math.min(60, Math.max(vh - mh - 90, view.y));
+}
+function capPos(k) { const n = S.nations[k], d = D.nations[k]; return n.cap === n.capOrig ? [d.cx, d.cy] : [D.regions[n.cap].x, D.regions[n.cap].y]; }
+function star(x, y, r) { ctx.beginPath(); for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? r * 0.42 : r; ctx.lineTo(x + rr * Math.cos(a), y + rr * Math.sin(a)); } ctx.closePath(); ctx.fillStyle = '#f4f0e4'; ctx.fill(); ctx.lineWidth = 1.6; ctx.strokeStyle = '#141210'; ctx.stroke(); }
+function badge(x, y, text, color, k) {
+  ctx.font = 'bold 13px -apple-system,sans-serif'; const w = ctx.measureText(text).width + 10;
+  ctx.fillStyle = `rgb(${color})`; ctx.strokeStyle = k === S.player ? '#ffe9a0' : '#111'; ctx.lineWidth = k === S.player ? 2.2 : 1.2;
+  roundRect(x - w / 2, y - 9, w, 18, 6); ctx.fill(); ctx.stroke();
+  const c = color.split(',').map(Number), light = c[0] * 0.3 + c[1] * 0.59 + c[2] * 0.11 > 150;
+  ctx.fillStyle = light ? '#111' : '#fff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(text, x, y + 0.5);
+}
+function roundRect(x, y, w, h, r) { ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath(); }
+function draw() {
+  if (!S || !comp) { ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = '#1d1f1d'; ctx.fillRect(0, 0, cv.width, cv.height); return; }
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.fillStyle = '#16324a'; ctx.fillRect(0, 0, vw, vh);
+  ctx.setTransform(dpr * view.s, 0, 0, dpr * view.s, dpr * view.x, dpr * view.y);
+  ctx.imageSmoothingEnabled = true; ctx.drawImage(comp, 0, 0);
+  const k = 1 / view.s; // 화면 크기 고정용
+  // 이동 가능 표시
+  if (mode && mode.targets) for (const t of mode.targets) { const p = t.sea ? D.seas[t.i] : D.regions[t.i]; ctx.beginPath(); ctx.arc(p.x, p.y, 15 * k, 0, 7); ctx.fillStyle = t.attack ? '#e0583ccc' : '#8fd07acc'; ctx.fill(); ctx.lineWidth = 2 * k; ctx.strokeStyle = '#111'; ctx.stroke(); }
+  if (sel) { const p = sel.sea ? D.seas[sel.i] : D.regions[sel.i]; ctx.beginPath(); ctx.arc(p.x, p.y, 22 * k, 0, 7); ctx.lineWidth = 3 * k; ctx.strokeStyle = '#ffe9a0'; ctx.stroke(); }
+  for (const n in S.nations) if (S.nations[n].alive) { const [x, y] = capPos(n); ctx.save(); ctx.translate(x, y); ctx.scale(k, k); star(0, 0, 9); ctx.restore(); }
+  ctx.save();
+  S.regions.forEach((r, i) => {
+    const list = Object.keys(r.u).filter(n => R.uCount(r.u[n])); if (!list.length) return;
+    const d = D.regions[i];
+    list.forEach((n, j) => { ctx.save(); ctx.translate(d.x, d.y + (14 + j * 20) * k); ctx.scale(k, k); badge(0, 0, '⚔' + R.uCount(r.u[n]), D.nations[n].color.join(','), n); ctx.restore(); });
+    if (r.siege) { ctx.save(); ctx.translate(d.x + 22 * k, d.y - 6 * k); ctx.scale(k, k); ctx.font = '15px sans-serif'; ctx.fillText('🔥', 0, 0); ctx.restore(); }
+  });
+  S.seas.forEach((z, i) => {
+    const list = Object.keys(z.f); const d = D.seas[i];
+    list.forEach((n, j) => { const f = z.f[n]; ctx.save(); ctx.translate(d.x, d.y + j * 20 * k); ctx.scale(k, k); badge(0, 0, '⛵' + f.ship + (f.inf + f.cav ? '+' + (f.inf + f.cav) : ''), D.nations[n].color.join(','), n); ctx.restore(); });
+  });
+  ctx.restore();
+}
+
+// ---------- 화면 위 정보
+function topBar() {
+  const n = S.nations[S.player], inc = R.incomeOf(S, S.player);
+  const net = inc.gold - inc.upkeep;
+  $('res').innerHTML = `<b>${R.nm(S.player)}</b> · ${R.dateOf(S.turn)}<br>금 <b>${n.gold}</b> <span style="color:${net >= 0 ? '#8fcf7a' : '#e06a5a'}">(${net >= 0 ? '+' : ''}${net})</span> · 철 <b>${n.iron}</b> (+${inc.iron}) · 지역 ${R.owned(S, S.player).length}`;
+}
+function hint(t, ms) { const h = $('hint'); h.textContent = t; h.style.display = 'block'; clearTimeout(hintT); if (ms !== 0) hintT = setTimeout(() => h.style.display = 'none', ms || 2400); }
+function refresh() { recompose(); topBar(); draw(); if (sel) (sel.sea ? seaCard : regionCard)(sel.i); }
+
+// ---------- 지역 카드
+const card = $('card');
+function hideCard() { card.style.display = 'none'; sel = null; mode = null; draw(); }
+function flagImg(k) { return `<img src="flag-${k}.png" alt="">`; }
+function unitLine(u) { const a = []; if (u.inf) a.push(`보병 ${u.inf}`); if (u.cav) a.push(`기병 ${u.cav}`); if (u.sie) a.push(`공성 ${u.sie}`); return a.join(', '); }
+function regionCard(i) {
+  sel = { i }; const r = S.regions[i], d = D.regions[i], me = S.player, mine = r.owner === me;
+  let h = `<h3>${flagImg(r.owner)}${d.name}</h3><div class="sub">${R.nm(r.owner)} · ${R.TNAME[d.terrain]}${d.coastal ? ' · 해안' : ''} · 금 +${R.regIncome(S, i)}${S.nations[r.owner].cap === i ? ' · <b>수도</b>' : ''}</div>`;
+  h += `<div>${r.b.length ? r.b.map(b => `<span class="tag">${R.BNAME[b]}</span>`).join('') : '<span class="sub">건물 없음</span>'}</div>`;
+  if (r.siege) h += `<div class="sub" style="color:#f0a08c">${R.nm(r.siege.n)} 군이 포위 중 (${r.siege.t}개월째)</div>`;
+  const units = Object.keys(r.u).filter(n => R.uCount(r.u[n]));
+  if (units.length) h += `<div class="lbl">주둔 군대</div>` + units.map(n => `<div>${flagImg(n).replace('<img', '<img style="height:14px;vertical-align:-2px;border:1px solid #000"')} ${R.nm(n)}: ${unitLine(r.u[n])}</div>`).join('');
+  if (mine) {
+    h += `<div class="lbl">짓기 ${r.act ? '(이번 달 행동 끝)' : ''}</div><div class="row">`;
+    for (const b of ['castle','farm','factory','port','mine']) { const e = R.canBuild(S, me, i, b); if (e === '이미 있다' || (e && /지역에만/.test(e))) continue; h += `<button data-b="${b}" ${e ? 'disabled' : ''} title="${e || ''}">${R.BNAME[b]} ${R.COST[b].gold}</button>`; }
+    h += `</div><div class="lbl">모집</div><div class="row">`;
+    for (const t of ['inf','cav','sie','ship']) { const e = R.canRecruit(S, me, i, t, 1); if (e && /공장|항구/.test(e)) continue; const c = R.COST[t]; h += `<button data-r="${t}" ${e ? 'disabled' : ''}>${R.UNAME[t]} 금${c.gold}${c.iron ? '·철' + c.iron : ''}</button>`; }
+    h += `</div>`;
+  }
+  const rd = r.ready[me];
+  if (rd && rd.inf + rd.cav + rd.cav1 + rd.sie > 0) {
+    h += `<div class="row"><button class="main" data-mv="1">군대 이동</button>`;
+    if (d.coastal && d.sea.some(z => S.seas[z].f[me])) h += `<button data-emb="1">배에 태우기</button>`;
+    h += `</div>`;
+  }
+  h += `<div class="row"><button data-close="1">닫기</button>${r.owner !== me ? `<button data-dip="${r.owner}">${R.nm(r.owner)} 외교</button>` : ''}</div>`;
+  card.innerHTML = h; card.style.display = 'block'; draw();
+}
+function seaCard(z) {
+  sel = { i: z, sea: true }; const s = S.seas[z], me = S.player;
+  let h = `<h3>바다 해역 ${z + 1}</h3><div class="sub">닿은 지역: ${D.seas[z].coast.map(i => D.regions[i].name).join(', ') || '없음'}</div>`;
+  const list = Object.keys(s.f);
+  h += list.length ? list.map(n => { const f = s.f[n]; return `<div>${R.nm(n)} 함대: 함선 ${f.ship}${f.inf + f.cav ? `, 태운 부대 ${f.inf + f.cav}` : ''}${n === me ? ` · 이동 ${f.mv}` : ''}</div>`; }).join('') : '<div class="sub">함대 없음</div>';
+  const f = s.f[me];
+  if (f) {
+    h += `<div class="row"><button class="main" data-sail="1" ${f.mv ? '' : 'disabled'}>항해</button>`;
+    if (f.inf + f.cav) h += `<button data-land="1">상륙</button>`;
+    h += `<button data-pil="1" ${f.pil ? 'disabled' : ''}>해안 약탈</button></div>`;
+  }
+  h += `<div class="row"><button data-close="1">닫기</button></div>`;
+  card.innerHTML = h; card.style.display = 'block'; draw();
+}
+card.addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b || !sel) return; const me = S.player, i = sel.i;
+  if (b.dataset.close) return hideCard();
+  if (b.dataset.dip) return nationSheet(b.dataset.dip);
+  if (b.dataset.b) { const err = R.build(S, me, i, b.dataset.b); if (err) hint(err); save(); return refresh(); }
+  if (b.dataset.r) return countPicker(`${R.UNAME[b.dataset.r]} 몇 부대?`, { n: 5 }, c => { const err = R.recruit(S, me, i, b.dataset.r, c.n); if (err) hint(err); save(); refresh(); }, b.dataset.r);
+  if (b.dataset.mv) { const t = D.regions[i].adj.filter(j => !R.canMove(S, me, i, j)).map(j => ({ i: j, attack: R.atWar(S, me, S.regions[j].owner) || Object.keys(S.regions[j].u).some(x => R.atWar(S, me, x)) }));
+    if (!t.length) return hint('갈 수 있는 이웃 지역이 없다 (남의 땅은 통행권·동맹·전쟁이 필요)'); mode = { kind: 'move', from: i, targets: t }; hint('어디로 보낼까요? 초록 = 이동, 빨강 = 공격', 0); return draw(); }
+  if (b.dataset.emb) { const t = D.regions[i].sea.filter(z => S.seas[z].f[me]).map(z => ({ i: z, sea: true })); mode = { kind: 'embark', from: i, targets: t }; hint('태울 함대가 있는 해역을 누르세요', 0); return draw(); }
+  if (b.dataset.sail) { const f = S.seas[i].f[me]; mode = { kind: 'sail', from: i, targets: D.seas[i].adj.map(z => ({ i: z, sea: true })) }; hint(`항해할 해역을 누르세요 (이번 달 ${f.mv}칸)`, 0); return draw(); }
+  if (b.dataset.land) { mode = { kind: 'land', from: i, targets: D.seas[i].coast.filter(j => R.canEnter(S, me, j)).map(j => ({ i: j, attack: R.atWar(S, me, S.regions[j].owner) })) }; hint('상륙할 지역을 누르세요', 0); return draw(); }
+  if (b.dataset.pil) { mode = { kind: 'pillage', from: i, targets: D.seas[i].coast.filter(j => S.regions[j].owner !== me).map(j => ({ i: j, attack: true })) }; hint('약탈할 해안 지역을 누르세요 (관계도 −10)', 0); return draw(); }
+});
+function countPicker(title, max, done, type) {
+  const keys = Object.keys(max).filter(k => max[k] > 0); if (!keys.length) return hint('움직일 유닛이 없다');
+  const val = {}; keys.forEach(k => val[k] = type ? 1 : max[k]);
+  const label = { n: '수', inf: '보병', cav: '기병', sie: '공성병기' };
+  const render = () => {
+    let h = `<h2>${title}</h2>`;
+    for (const k of keys) h += `<div class="row step" style="justify-content:space-between"><span style="min-width:70px;text-align:left">${label[k]}</span><button data-d="${k}:-1">−</button><span>${val[k]}</span><button data-d="${k}:1">＋</button><small style="color:#a9a28c">최대 ${max[k]}</small></div>`;
+    if (type) { const c = R.COST[type]; h += `<div class="sub">비용: 금 ${c.gold * val.n}${c.iron ? `, 철 ${c.iron * val.n}` : ''}</div>`; }
+    h += `<div class="row"><button class="main" data-ok="1">확인</button><button data-x="1">취소</button></div>`;
+    sheetOpen(h);
+  };
+  render();
+  sheetHandler = b => { if (b.dataset.x) return sheetClose(); if (b.dataset.ok) { sheetClose(); return done(val); } const [k, dd] = b.dataset.d.split(':'); val[k] = Math.max(0, Math.min(max[k], val[k] + +dd)); render(); };
+}
+
+// ---------- 지도 조작
+const pts = new Map(); let gest = null, tapStart = null;
+cv.addEventListener('pointerdown', e => { try { cv.setPointerCapture(e.pointerId); } catch (_) {} pts.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (pts.size === 1) tapStart = { x: e.clientX, y: e.clientY, t: Date.now(), moved: false }; startGest(); });
+cv.addEventListener('pointermove', e => { if (!pts.has(e.pointerId)) return; pts.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (tapStart && Math.hypot(e.clientX - tapStart.x, e.clientY - tapStart.y) > 9) tapStart.moved = true; doGest(); });
+const up = e => { if (!pts.has(e.pointerId)) return; pts.delete(e.pointerId); if (!pts.size && tapStart && !tapStart.moved) tap(e.clientX, e.clientY); if (pts.size) tapStart = null; startGest(); };
+cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+cv.addEventListener('wheel', e => { e.preventDefault(); zoomAt(e.clientX, e.clientY, Math.exp(-e.deltaY * 0.002)); }, { passive: false });
+function startGest() { const p = [...pts.values()]; gest = p.length === 1 ? { x: p[0].x, y: p[0].y, vx: view.x, vy: view.y } : p.length === 2 ? { d: Math.hypot(p[0].x - p[1].x, p[0].y - p[1].y), cx: (p[0].x + p[1].x) / 2, cy: (p[0].y + p[1].y) / 2, s: view.s, vx: view.x, vy: view.y } : null; }
+function doGest() {
+  const p = [...pts.values()]; if (!gest) return;
+  if (p.length === 1 && gest.x != null) { view.x = gest.vx + p[0].x - gest.x; view.y = gest.vy + p[0].y - gest.y; }
+  else if (p.length === 2 && gest.d) { const d = Math.hypot(p[0].x - p[1].x, p[0].y - p[1].y), cx = (p[0].x + p[1].x) / 2, cy = (p[0].y + p[1].y) / 2; const s = Math.max(0.2, Math.min(3, gest.s * d / gest.d)); const mx = (gest.cx - gest.vx) / gest.s, my = (gest.cy - gest.vy) / gest.s; view.s = s; view.x = cx - mx * s; view.y = cy - my * s; }
+  clampView(); draw();
+}
+function zoomAt(x, y, f) { const mx = (x - view.x) / view.s, my = (y - view.y) / view.s; view.s *= f; clampView(); view.x = x - mx * view.s; view.y = y - my * view.s; clampView(); draw(); }
+function hitAt(sx, sy) {
+  const x = Math.floor((sx - view.x) / view.s), y = Math.floor((sy - view.y) / view.s);
+  if (x < 0 || y < 0 || x >= W || y >= H) return null;
+  // 표시(원) 근처를 먼저
+  if (mode && mode.targets) for (const t of mode.targets) { const p = t.sea ? D.seas[t.i] : D.regions[t.i]; if (Math.hypot(p.x - x, p.y - y) < 22 / view.s) return t; }
+  const r = regArr[y * W + x]; if (r) return { i: r - 1 };
+  const z = seaArr[y * W + x]; if (z) return { i: z - 1, sea: true };
+  return null;
+}
+function tap(sx, sy) {
+  if (!S) return; const h = hitAt(sx, sy); const me = S.player;
+  if (mode) {
+    const m = mode, ok = h && m.targets.some(t => t.i === h.i && !!t.sea === !!h.sea);
+    if (!ok) { mode = null; $('hint').style.display = 'none'; if (h) (h.sea ? seaCard : regionCard)(h.i); else hideCard(); return; }
+    mode = null; $('hint').style.display = 'none';
+    if (m.kind === 'move') { const mv = R.movable(S, me, m.from, h.i); return countPicker(`${R.jo(D.regions[h.i].name, '으로/로')} 보낼 군대`, mv, val => { const e = R.move(S, me, m.from, h.i, val); if (e) hint(e); else afterAction(); regionCard(h.i); }); }
+    if (m.kind === 'embark') { const rd = S.regions[m.from].ready[me]; return countPicker('배에 태울 군대', { inf: rd.inf, cav: rd.cav + rd.cav1 }, val => { const e = R.embark(S, me, m.from, h.i, val); if (e) hint(e); else afterAction(); seaCard(h.i); }); }
+    if (m.kind === 'sail') { const e = R.sail(S, me, m.from, h.i); if (e) hint(e); else afterAction(); return seaCard(h.i); }
+    if (m.kind === 'land') { const e = R.land(S, me, m.from, h.i); if (e) hint(e); else afterAction(); return regionCard(h.i); }
+    if (m.kind === 'pillage') { const e = R.pillage(S, me, m.from, h.i); if (e) hint(e); else afterAction(); return seaCard(m.from); }
+  }
+  if (!h) return hideCard();
+  (h.sea ? seaCard : regionCard)(h.i);
+}
+function afterAction() { save(); recompose(); topBar(); draw(); const last = S.log[S.log.length - 1]; if (last && last.t === S.turn && last.kind === 'war') hint(last.text, 3500); }
+
+// ---------- 시트
+let sheetHandler = null;
+function sheetOpen(h) { $('sheetIn').innerHTML = h; $('sheet').style.display = 'flex'; }
+function sheetClose() { $('sheet').style.display = 'none'; sheetHandler = null; }
+$('sheet').addEventListener('click', e => { if (e.target.id === 'sheet') return sheetClose(); const b = e.target.closest('button,[data-n]'); if (b && sheetHandler) sheetHandler(b); });
+function status(k) {
+  const me = S.player, a = [];
+  if (R.atWar(S, me, k)) a.push('<span class="tag" style="background:#6b2a24">전쟁</span>');
+  if (R.allied(S, me, k)) a.push('<span class="tag" style="background:#245a6b">동맹</span>');
+  if (S.nap[me][k] > S.turn) a.push(`<span class="tag">불가침 ~${R.dateOf(S.nap[me][k])}</span>`);
+  if (S.pass[me][k]) a.push('<span class="tag">통행권</span>');
+  return a.join('');
+}
+function relColor(v) { return v >= 40 ? '#8fcf7a' : v <= -50 ? '#e06a5a' : v < 0 ? '#e0a45a' : '#efe8d4'; }
+function dipSheet() {
+  const me = S.player;
+  const list = Object.keys(S.nations).filter(k => k !== me && S.nations[k].alive).sort((a, b) => S.rel[me][b] - S.rel[me][a]);
+  let h = `<h2>외교</h2>`;
+  h += list.map(k => `<div class="nl" data-n="${k}">${flagImg(k)}<div class="nm">${R.nm(k)} ${status(k)}<small>${S.nations[k].pers} · 지역 ${R.owned(S, k).length} · 국력 ${R.power(S, k)}</small></div><div class="rel" style="color:${relColor(S.rel[me][k])}">${S.rel[me][k] > 0 ? '+' : ''}${S.rel[me][k]}</div></div>`).join('');
+  h += `<div class="row" style="margin-top:12px"><button data-x="1">닫기</button></div>`;
+  sheetOpen(h); sheetHandler = b => { if (b.dataset.x) return sheetClose(); if (b.dataset.n) nationSheet(b.dataset.n); };
+}
+function nationSheet(k) {
+  const me = S.player, rel = S.rel[me][k], war = R.atWar(S, me, k);
+  let h = `<h2 style="display:flex;gap:10px;align-items:center">${flagImg(k).replace('<img', '<img style="width:54px;border:1px solid #000"')}${R.nm(k)}</h2>`;
+  h += `<div class="sub">${S.nations[k].pers} · 지역 ${R.owned(S, k).length} · 군대 ${R.armySize(S, k)} · 국력 ${R.power(S, k)} (내 국력 ${R.power(S, me)})</div>`;
+  h += `<div>관계도 <b style="color:${relColor(rel)}">${rel}</b> ${status(k)}</div>`;
+  const cd = S.nations[me].cd[k] != null && S.turn - S.nations[me].cd[k] < 3;
+  h += `<div class="lbl">외교 행동</div><div class="row">`;
+  if (!war) {
+    h += `<button data-a="gift">선물 (금 10, +10)</button><button data-a="insult" ${cd ? 'disabled' : ''}>모욕 (−10)</button><button data-a="threat" ${cd ? 'disabled' : ''}>위협 (−20)</button>`;
+    if (!S.pass[me][k]) h += `<button data-a="pass" ${rel < 20 ? 'disabled' : ''}>통행권 제안 (20+)</button>`;
+    if (!(S.nap[me][k] > S.turn)) h += `<button data-a="nap" ${rel < 40 ? 'disabled' : ''}>불가침 제안 (40+)</button>`;
+    if (!R.allied(S, me, k)) h += `<button data-a="ally" ${rel < 70 ? 'disabled' : ''}>동맹 제안 (70+)</button>`; else h += `<button data-a="unally">동맹 깨기</button>`;
+    if (!R.allied(S, me, k)) h += `<button class="warn" data-a="war">${rel < -50 ? '선전포고 (정당한 전쟁)' : '기습 선전포고 (모든 나라 −30)'}</button>`;
+  } else h += `<button class="main" data-a="peace">강화 제안</button>`;
+  h += `</div><div class="row"><button data-a="back">목록으로</button><button data-x="1">닫기</button></div>`;
+  sheetOpen(h);
+  sheetHandler = b => {
+    if (b.dataset.x) return sheetClose(); const a = b.dataset.a; if (!a) return;
+    if (a === 'back') return dipSheet();
+    let e = null;
+    if (a === 'gift') e = R.gift(S, me, k);
+    if (a === 'insult') e = R.insult(S, me, k, false);
+    if (a === 'threat') e = R.insult(S, me, k, true);
+    if (a === 'pass' || a === 'nap' || a === 'ally') e = R.propose(S, me, k, a);
+    if (a === 'unally') e = R.breakTreaty(S, me, k, 'ally');
+    if (a === 'peace') e = R.proposePeace(S, me, k);
+    if (a === 'war') { if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = '정말 선전포고? 한 번 더 누르세요'; return; } e = R.declare(S, me, k); }
+    if (e === 'refused') hint(`${R.jo(R.nm(k), '이/가')} 거절했다`); else if (e) hint(e); else { const l = S.log[S.log.length - 1]; hint(l ? l.text : '완료'); }
+    save(); topBar(); recompose(); draw(); nationSheet(k);
+  };
+}
+function logSheet(onlyMine) {
+  const me = S.player;
+  const items = S.log.filter(l => !onlyMine || !l.who || l.who.includes(me)).slice(-120).reverse();
+  let h = `<h2>소식</h2><div class="row"><button data-f="1">${onlyMine ? '모든 소식 보기' : '우리 나라 소식만'}</button><button data-x="1">닫기</button></div><div class="log">`;
+  let last = null;
+  for (const l of items) { if (l.t !== last) { h += `<div style="color:#e2c77e;font-weight:700;border:0;padding-top:10px">${R.dateOf(l.t)}</div>`; last = l.t; } h += `<div class="${l.kind}">${l.text}</div>`; }
+  h += `</div>`; sheetOpen(h); sheetHandler = b => { if (b.dataset.x) return sheetClose(); if (b.dataset.f) logSheet(!onlyMine); };
+}
+function menuSheet() {
+  sheetOpen(`<h2>메뉴</h2><div class="row" style="flex-direction:column;align-items:stretch">
+  <button data-m="export">세이브 백업 (.json 내보내기)</button><button data-m="import">백업 불러오기</button>
+  <button data-m="help">규칙 요약</button><button class="warn" data-m="new">새 게임</button><button data-x="1">닫기</button></div>`);
+  sheetHandler = b => {
+    if (b.dataset.x) return sheetClose();
+    const m = b.dataset.m;
+    if (m === 'export') exportSave(); if (m === 'import') $('file').click();
+    if (m === 'help') helpSheet();
+    if (m === 'new') { if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = '지금 판을 버리고 새 게임? 한 번 더 누르세요'; return; } sheetClose(); startScreen(true); }
+  };
+}
+function helpSheet() {
+  sheetOpen(`<h2>규칙 요약</h2><div style="font-size:14px;line-height:1.6">
+  · 한 턴은 한 달, 5년(60턴)이 지나면 점수로 끝난다. 대륙 절반을 차지하거나 다른 나라 수도 자리 5곳을 차지하면 바로 이긴다.<br>
+  · 지역마다 한 달에 한 번 건물 짓기나 모집을 할 수 있다. 건물은 지역마다 2개까지(수도는 제한 없음).<br>
+  · 수입: 지역 금 1(사막 0), 항구 +1, 공장 +2, 농장 +2, 광산은 철 +2. 유닛마다 매달 금 1의 유지비.<br>
+  · 전투: 공격력 합 vs 방어력 합(지형·성 보너스). 진 쪽은 절반을, 이긴 쪽은 4분의 1을 잃는다. 성은 2개월 포위해야 함락(공성병기가 있으면 1개월).<br>
+  · 외교: 관계도 −50 미만이면 정당한 전쟁, 그 위에서 선전포고하면 모든 나라와 −30. 모욕·위협은 같은 나라에 3개월에 한 번.<br>
+  · 남의 땅은 통행권·동맹·전쟁이 있어야 지날 수 있다. 함선 1척에 2부대를 태운다.<br>
+  · 3년째가 끝나갈 무렵 시타와 버나드의 움직임을 조심하라.</div><div class="row"><button data-x="1">닫기</button></div>`);
+  sheetHandler = b => { if (b.dataset.x) sheetClose(); };
+}
+function pendingSheet() {
+  if (!S.pending.length) return false;
+  const p = S.pending[0]; let q = '';
+  if (p.type === 'treaty') q = `${R.jo(R.nm(p.from), '이/가')} <b>${R.jo(R.TREATY[p.treaty].name, '을/를')}</b> 제안했다.`;
+  if (p.type === 'peace') q = `${R.jo(R.nm(p.from), '이/가')} <b>강화</b>를 제안했다.`;
+  if (p.type === 'call') q = `동맹 ${R.jo(R.nm(p.from), '이/가')} ${R.jo(R.nm(p.against), '과/와')}의 전쟁에 <b>참전</b>을 요청했다. 거절하면 관계도 −40.`;
+  if (p.type === 'invade') q = `버나드와 시타가 손을 잡고 대륙을 침공하자고 한다. <b>대륙 침공</b>에 나설까?`;
+  sheetOpen(`<h2>외교 소식</h2><div style="font-size:16px;line-height:1.6">${q}</div><div class="row" style="margin-top:14px"><button class="main" data-y="1">수락</button><button data-n2="1">거절</button></div>`);
+  sheetHandler = b => { if (!b.dataset.y && !b.dataset.n2) return; S.pending.shift(); R.answer(S, p, !!b.dataset.y); save(); sheetClose(); refresh(); if (!pendingSheet()) checkOver(); };
+  return true;
+}
+function checkOver() {
+  if (!S.over) return;
+  sheetOpen(`<h2>${S.over.win ? '승리!' : '패배'}</h2><div style="font-size:16px;line-height:1.6">${S.over.why}</div>${S.over.scores ? '<div class="lbl">점수</div>' + S.over.scores.slice(0, 6).map(([k, v]) => `<div>${R.nm(k)} ${v}점</div>`).join('') : ''}<div class="row" style="margin-top:14px"><button data-x="1">지도 보기</button><button class="main" data-nw="1">새 게임</button></div>`);
+  sheetHandler = b => { if (b.dataset.x) sheetClose(); if (b.dataset.nw) { sheetClose(); startScreen(true); } };
+}
+
+// ---------- 턴 넘기기
+$('bEnd').onclick = () => {
+  if (!S || S.over) return checkOver();
+  if (S.pending.length) return pendingSheet();
+  hideCard(); $('bEnd').disabled = true; $('bEnd').textContent = '다른 나라들이 움직이는 중…';
+  setTimeout(() => {
+    const before = S.log.length;
+    try { R.endTurn(S); } catch (err) { console.error(err); hint('오류: ' + err.message, 6000); }
+    save(); refresh();
+    $('bEnd').disabled = false; $('bEnd').textContent = '이번 달 마치기';
+    const news = S.log.slice(before).filter(l => !l.who || l.who.includes(S.player));
+    hint(`${R.dateOf(S.turn)} — 소식 ${news.length}건`, 2500);
+    if (!pendingSheet()) { if (S.over) checkOver(); else if (news.some(l => l.kind === 'war' && l.who && l.who.includes(S.player))) logSheet(true); }
+  }, 30);
+};
+$('bDip').onclick = () => S && dipSheet();
+$('bLog').onclick = () => S && logSheet(true);
+$('bMenu').onclick = () => S && menuSheet();
+
+// ---------- 저장
+function save() { try { localStorage.setItem(SAVE, JSON.stringify(S)); } catch (e) { hint('저장 실패: 저장 공간이 부족합니다', 5000); } }
+function exportSave() {
+  const blob = new Blob([JSON.stringify({ game: 'SEED2 대륙 전략', saved: new Date().toString(), state: S })], { type: 'application/json' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `seed2_strategy_${R.nm(S.player)}_${S.turn}턴.json`; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+}
+$('file').onchange = async e => {
+  const f = e.target.files[0]; if (!f) return; e.target.value = '';
+  try { const j = JSON.parse(await f.text()); const st = j.state || j; if (!st.regions || !st.nations || st.regions.length !== D.regions.length) throw new Error('이 게임의 세이브가 아닙니다');
+    S = st; save(); sheetClose(); $('start').style.display = 'none'; ownerKey = ''; centerOn(S.nations[S.player].cap); refresh(); hint('백업을 불러왔습니다', 2500);
+  } catch (err) { hint('불러오기 실패: ' + err.message, 5000); }
+};
+
+// ---------- 시작 화면
+function centerOn(ri) { const d = D.regions[ri]; view.s = Math.max(vw / W, vh / H) * 1.6; view.x = vw / 2 - d.x * view.s; view.y = vh / 2 - d.y * view.s; clampView(); }
+function startScreen(force) {
+  let saved = null; try { saved = JSON.parse(localStorage.getItem(SAVE) || 'null'); } catch (e) {}
+  const el = $('start'); el.style.display = 'block';
+  const tiers = { big: '대국', mid: '중견국', small: '소국' };
+  const keys = Object.keys(D.nations).sort((a, b) => ['big','mid','small'].indexOf(D.nations[a].tier) - ['big','mid','small'].indexOf(D.nations[b].tier));
+  let h = `<h1>시드2 대륙 전략</h1><p class="c">전쟁 직전의 대륙 · 한 나라를 골라 5년을 이끌어라</p>`;
+  if (saved && saved.regions && !force) h += `<div class="row" style="justify-content:center;margin-bottom:14px"><button class="main" id="cont">이어하기 — ${R.nm(saved.player)}, ${R.dateOf(saved.turn)}</button></div>`;
+  h += `<div class="row" style="justify-content:center;margin-bottom:14px"><button id="imp">백업 불러오기</button></div><div class="grid">`;
+  h += keys.map(k => { const n = D.nations[k]; const cnt = D.regions.filter(r => r.owner === k).length; return `<div class="pick" data-k="${k}"><img src="flag-${k}.png" alt=""><b>${n.name}</b><small>${tiers[n.tier]} · ${n.pers} · 지역 ${cnt}</small></div>`; }).join('');
+  h += `</div>`; el.innerHTML = h;
+  if ($('cont')) $('cont').onclick = () => { S = saved; el.style.display = 'none'; ownerKey = ''; centerOn(S.nations[S.player].cap); refresh(); pendingSheet() || checkOver(); };
+  $('imp').onclick = () => $('file').click();
+  el.querySelectorAll('.pick').forEach(p => p.onclick = () => {
+    if (p.dataset.sure !== '1') { el.querySelectorAll('.pick').forEach(q => { q.dataset.sure = ''; q.style.borderColor = ''; }); p.dataset.sure = '1'; p.style.borderColor = '#e2c77e'; p.querySelector('small').textContent = '한 번 더 누르면 시작'; return; }
+    S = R.newGame(p.dataset.k); save(); el.style.display = 'none'; ownerKey = ''; centerOn(S.nations[S.player].cap); refresh(); hint(`${R.nm(S.player)}의 군주가 되었다. 지역을 눌러 보세요.`, 4000);
+  });
+}
+
+window.__game = { get S() { return S; }, get view() { return view; }, get D() { return D; } };
+addEventListener('resize', resize);
+document.addEventListener('gesturestart', e => e.preventDefault());
+document.addEventListener('contextmenu', e => e.preventDefault());
+if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {});
+boot().catch(e => { $('loading').textContent = '불러오기 실패: ' + e.message; });
+})();
