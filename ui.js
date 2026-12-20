@@ -77,7 +77,7 @@ function relCol(v) {
   const e = t < 0 ? [212, 52, 40] : [60, 182, 78], a = Math.abs(t);
   return g.map((x, i) => Math.round(x + (e[i] - x) * a));
 }
-function canHave(i, b) { const d = D.regions[i]; return b === 'port' ? d.coastal : b === 'mine' ? d.terrain === 'mount' : b === 'farm' ? d.terrain === 'plain' : true; }
+function canHave(i, b) { const d = D.regions[i]; if (b === 'castle') return Object.values(S.nations).some(n => n.alive && n.cap === i); return b === 'port' ? d.coastal : b === 'mine' ? d.terrain === 'mount' : b === 'farm' ? d.terrain === 'plain' : true; }
 function regionColors() {
   if (mapMode === 'pol') return S.regions.map(r => D.nations[r.owner].color);
   if (mapMode === 'bld') return S.regions.map((r, i) => r.b.includes(bldType) ? BLDC.has : canHave(i, bldType) ? BLDC.no : BLDC.cant);
@@ -207,7 +207,7 @@ function regionCard(i) {
   if (units.length) h += `<div class="lbl">주둔 군대</div>` + units.map(n => `<div>${flagImg(n).replace('<img', '<img style="height:14px;vertical-align:-2px;border:1px solid #000"')} ${R.nm(n)}: ${unitLine(r.u[n])}</div>`).join('');
   if (mine) {
     h += `<div class="lbl">짓기 ${r.act ? '(이번 달 행동 끝)' : ''}</div><div class="row">`;
-    for (const b of ['castle','farm','factory','port','mine']) { const e = R.canBuild(S, me, i, b); if (e === '이미 있다' || (e && /지역에만|버나드만/.test(e))) continue; h += `<button data-b="${b}" ${e ? 'disabled' : ''} title="${e || ''}">${R.BNAME[b]} ${R.COST[b].gold}</button>`; }
+    for (const b of ['castle','farm','factory','port','mine']) { const e = R.canBuild(S, me, i, b); if (e === '이미 있다' || (e && /지역에만|버나드만|수도에만/.test(e))) continue; h += `<button data-b="${b}" ${e ? 'disabled' : ''} title="${e || ''}">${R.BNAME[b]} ${R.COST[b].gold}</button>`; }
     h += `</div><div class="lbl">모집</div><div class="row">`;
     for (const t of ['inf','cav','sie','ship']) { const e = R.canRecruit(S, me, i, t, 1); if (e && /공장|항구/.test(e)) continue; const c = R.COST[t]; h += `<button data-r="${t}" ${e ? 'disabled' : ''}>${R.UNAME[t]} 금${c.gold}${c.iron ? '·철' + c.iron : ''}</button>`; }
     h += `</div>`;
@@ -427,7 +427,7 @@ function logSheet(onlyMine) {
   h += `</div>`; sheetOpen(h); sheetHandler = b => { if (b.dataset.x) return sheetClose(); if (b.dataset.f) logSheet(!onlyMine); };
 }
 function menuSheet() {
-  sheetOpen(`<h2>메뉴</h2><div class="row" style="flex-direction:column;align-items:stretch">
+  sheetOpen(`<h2>메뉴</h2><div class="sub">난이도: ${(R.DIFF[S.diff] || R.DIFF.normal).name}</div><div class="row" style="flex-direction:column;align-items:stretch">
   <button data-m="export">세이브 백업 (.json 내보내기)</button><button data-m="import">백업 불러오기</button>
   <button data-m="help">규칙 요약</button><button class="warn" data-m="new">새 게임</button><button data-x="1">닫기</button></div>`);
   sheetHandler = b => {
@@ -441,7 +441,7 @@ function menuSheet() {
 function helpSheet() {
   sheetOpen(`<h2>규칙 요약</h2><div style="font-size:14px;line-height:1.6">
   · 한 턴은 한 달, 5년(60턴)이 지나면 점수로 끝난다. 대륙 절반을 차지하거나 다른 나라 수도 자리 5곳을 차지하면 바로 이긴다.<br>
-  · 지역마다 한 달에 한 번 건물 짓기나 모집을 할 수 있다. 건물은 지역마다 2개까지(수도는 제한 없음).<br>
+  · 지역마다 한 달에 한 번 건물 짓기나 모집을 할 수 있다. 건물은 지역마다 2개까지(수도는 제한 없음). 성은 수도에만 있다.<br>
   · 수입: 지역 금 1(사막 0), 항구 +1, 공장 +2, 농장 +2, 광산은 철 +2. 유닛마다 매달 금 1의 유지비.<br>
   · 공장은 버나드만 새로 지을 수 있다. 다른 나라는 수도에 처음부터 있는 공장(또는 점령한 공장)에서만 기병·공성병기를 모집한다.<br>
   · 전투: 공격력 합 vs 방어력 합(지형·성 보너스). 진 쪽은 절반을, 이긴 쪽은 4분의 1을 잃는다. 성은 2개월 포위해야 함락(공성병기가 있으면 1개월).<br>
@@ -508,27 +508,30 @@ function exportSave() {
 $('file').onchange = async e => {
   const f = e.target.files[0]; if (!f) return; e.target.value = '';
   try { const j = JSON.parse(await f.text()); const st = j.state || j; if (!st.regions || !st.nations || st.regions.length !== D.regions.length) throw new Error('이 게임의 세이브가 아닙니다');
-    mapMode = 'pol'; focus = null; S = st; save(); sheetClose(); $('start').style.display = 'none'; ownerKey = ''; centerOn(S.nations[S.player].cap); refresh(); hint('백업을 불러왔습니다', 2500);
+    mapMode = 'pol'; focus = null; S = R.migrate(st); save(); sheetClose(); $('start').style.display = 'none'; ownerKey = ''; centerOn(S.nations[S.player].cap); refresh(); hint('백업을 불러왔습니다', 2500);
   } catch (err) { hint('불러오기 실패: ' + err.message, 5000); }
 };
 
 // ---------- 시작 화면
 function centerOn(ri) { const d = D.regions[ri]; view.s = Math.max(vw / W, vh / H) * 1.6; view.x = vw / 2 - d.x * view.s; view.y = vh / 2 - d.y * view.s; clampView(); }
+let diff = (() => { try { return localStorage.getItem(SAVE + '-diff') || 'normal'; } catch (e) { return 'normal'; } })();
 function startScreen(force) {
   let saved = null; try { saved = JSON.parse(localStorage.getItem(SAVE) || 'null'); } catch (e) {}
   const el = $('start'); el.style.display = 'block';
   const tiers = { big: '대국', mid: '중견국', small: '소국' };
   const keys = Object.keys(D.nations).sort((a, b) => ['big','mid','small'].indexOf(D.nations[a].tier) - ['big','mid','small'].indexOf(D.nations[b].tier));
   let h = `<h1>시드2 대륙 전략</h1><p class="c">전쟁 직전의 대륙 · 한 나라를 골라 5년을 이끌어라</p>`;
-  if (saved && saved.regions && !force) h += `<div class="row" style="justify-content:center;margin-bottom:14px"><button class="main" id="cont">이어하기 — ${R.nm(saved.player)}, ${R.dateOf(saved.turn)}</button></div>`;
-  h += `<div class="row" style="justify-content:center;margin-bottom:14px"><button id="imp">백업 불러오기</button></div><div class="grid">`;
+  if (saved && saved.regions && !force) h += `<div class="row" style="justify-content:center;margin-bottom:14px"><button class="main" id="cont">이어하기 — ${R.nm(saved.player)}, ${R.dateOf(saved.turn)}${saved.diff && R.DIFF[saved.diff] ? ' · ' + R.DIFF[saved.diff].name : ''}</button></div>`;
+  h += `<div class="row" style="justify-content:center;margin-bottom:10px"><button id="imp">백업 불러오기</button></div>`;
+  h += `<div class="diff"><div class="dl">난이도</div><div class="dr">${Object.keys(R.DIFF).map(d => `<button data-d="${d}" class="${d === diff ? 'on' : ''}">${R.DIFF[d].name}</button>`).join('')}</div><div class="dn" id="dnote">${R.DIFF[diff].note}</div></div><div class="grid">`;
   h += keys.map(k => { const n = D.nations[k]; const cnt = D.regions.filter(r => r.owner === k).length; return `<div class="pick" data-k="${k}"><img src="flag-${k}.png" alt=""><b>${n.name}</b><small>${tiers[n.tier]} · ${n.pers} · 지역 ${cnt}</small></div>`; }).join('');
   h += `</div>`; el.innerHTML = h;
-  if ($('cont')) $('cont').onclick = () => { mapMode = 'pol'; focus = null; S = saved; el.style.display = 'none'; ownerKey = ''; centerOn(S.nations[S.player].cap); refresh(); pendingSheet() || checkOver(); };
+  if ($('cont')) $('cont').onclick = () => { mapMode = 'pol'; focus = null; S = R.migrate(saved); el.style.display = 'none'; ownerKey = ''; centerOn(S.nations[S.player].cap); refresh(); pendingSheet() || checkOver(); };
   $('imp').onclick = () => $('file').click();
+  el.querySelectorAll('.diff button').forEach(b => b.onclick = () => { diff = b.dataset.d; try { localStorage.setItem(SAVE + '-diff', diff); } catch (e) {} el.querySelectorAll('.diff button').forEach(x => x.classList.toggle('on', x === b)); $('dnote').textContent = R.DIFF[diff].note; });
   el.querySelectorAll('.pick').forEach(p => p.onclick = () => {
     if (p.dataset.sure !== '1') { el.querySelectorAll('.pick').forEach(q => { q.dataset.sure = ''; q.style.borderColor = ''; }); p.dataset.sure = '1'; p.style.borderColor = '#e2c77e'; p.querySelector('small').textContent = '한 번 더 누르면 시작'; return; }
-    mapMode = 'pol'; focus = null; S = R.newGame(p.dataset.k); save(); el.style.display = 'none'; ownerKey = ''; centerOn(S.nations[S.player].cap); refresh(); hint(`${R.nm(S.player)}의 군주가 되었다. 지역을 눌러 보세요.`, 4000);
+    mapMode = 'pol'; focus = null; S = R.newGame(p.dataset.k, undefined, diff); save(); el.style.display = 'none'; ownerKey = ''; centerOn(S.nations[S.player].cap); refresh(); hint(`${R.nm(S.player)}의 군주가 되었다. 지역을 눌러 보세요.`, 4000);
   });
 }
 

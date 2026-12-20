@@ -18,6 +18,13 @@ const CAPB = {
   saku: ['castle','factory'], lido: ['castle','factory','mine'], band: ['castle','factory','port','farm'], haken: ['castle','factory','farm'],
   porta: ['castle','factory','mine'], raba: ['castle','factory'], roco: ['castle','factory','port','farm'], arsen: ['castle','factory','port','farm'], falc: ['castle','factory','port','farm'],
 };
+// 난이도: build = AI가 그달 건물을 지을 확률, army = AI가 원하는 군대 크기 배수, aiInc = AI 금 수입 배수
+const DIFF = {
+  veasy: { name: '매우 쉬움', note: 'AI가 건물을 거의 안 짓고 군대만 만든다. 내 시작 금 +30.', build: 0.05, maxB: 1, army: 1.3, aiInc: 1, pGold: 30, aiGold: 0 },
+  easy: { name: '쉬움', note: 'AI가 건물을 덜 짓는다. 내 시작 금 +15.', build: 0.25, maxB: 1, army: 1.1, aiInc: 1, pGold: 15, aiGold: 0 },
+  normal: { name: '보통', note: '기본 규칙.', build: 1, army: 1, aiInc: 1, pGold: 0, aiGold: 0 },
+  hard: { name: '어려움', note: 'AI 금 수입 +25%, AI 시작 금 +10, AI 군대 더 많이.', build: 1, army: 1.2, aiInc: 1.25, pGold: 0, aiGold: 10 } };
+function dif(S) { return DIFF[S.diff] || DIFF.normal; }
 // 나라별 시작 보정 (시타·버나드는 36턴에 군비를 받으므로 약하게, 지노는 조금 강하게)
 const ADJ = { sita: { gold: -10, iron: -2, inf: -2, cav: -1 }, bern: { gold: -10, iron: -2, inf: -2, cav: -1 }, seit: { gold: -5, inf: -1 },
   zino: { gold: 30, iron: 6, inf: 5, cav: 2, extra: 4, farm: true } };
@@ -31,13 +38,13 @@ function setData(d) { D = d; }
 function rnd(S) { let t = (S.seed = (S.seed + 0x6D2B79F5) | 0); t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }
 
 // ---------- 새 게임
-function newGame(player, seed) {
-  const S = { v: 1, turn: 1, player, seed: seed || (Date.now() & 0x7fffffff), nations: {}, rel: {}, war: {}, pass: {}, nap: {}, ally: {}, truce: {},
+function newGame(player, seed, diff) {
+  const S = { v: 1, turn: 1, player, diff: DIFF[diff] ? diff : 'normal', seed: seed || (Date.now() & 0x7fffffff), nations: {}, rel: {}, war: {}, pass: {}, nap: {}, ally: {}, truce: {},
     regions: [], seas: [], log: [], pending: [], over: null, flags: {} };
   for (const k in D.nations) {
     const n = D.nations[k], st = START[n.tier];
-    const aj = ADJ[k] || {};
-    S.nations[k] = { gold: st.gold + (aj.gold || 0), iron: st.iron + (aj.iron || 0), pers: n.pers, alive: true, cap: n.cap, capOrig: n.cap, cd: {}, warStart: {}, lostAt: {}, gift: -9 };
+    const aj = ADJ[k] || {}, df = DIFF[diff] || DIFF.normal;
+    S.nations[k] = { gold: st.gold + (aj.gold || 0) + (k === player ? df.pGold : df.aiGold), iron: st.iron + (aj.iron || 0), pers: n.pers, alive: true, cap: n.cap, capOrig: n.cap, cd: {}, warStart: {}, lostAt: {}, gift: -9 };
     S.rel[k] = {}; S.war[k] = {}; S.pass[k] = {}; S.nap[k] = {}; S.ally[k] = {}; S.truce[k] = {};
   }
   for (const a in S.nations) for (const b in S.nations) if (a !== b) S.rel[a][b] = 0;
@@ -93,7 +100,7 @@ function neighbors(S, k) { const s = new Set(); S.regions.forEach((r, i) => { if
 function income(S) {
   for (const k in S.nations) {
     const n = S.nations[k]; if (!n.alive) continue;
-    const inc = incomeOf(S, k); n.gold += inc.gold - inc.upkeep; n.iron += inc.iron;
+    const inc = incomeOf(S, k); n.gold += (k === S.player ? inc.gold : Math.round(inc.gold * dif(S).aiInc)) - inc.upkeep; n.iron += inc.iron;
     let lost = 0;
     while (n.gold < 0) { if (!disband(S, k)) { n.gold = 0; break; } n.gold += 1; lost++; }
     if (lost && k === S.player) log(S, 'bad', `금이 모자라 유닛 ${lost}개를 해산했다.`);
@@ -119,6 +126,7 @@ function canBuild(S, k, ri, b) {
   if (b === 'mine' && dr.terrain !== 'mount') return '산맥 지역에만 지을 수 있다';
   if (b === 'farm' && dr.terrain !== 'plain') return '평지 지역에만 지을 수 있다';
   if (b === 'factory' && k !== 'bern') return '공장은 버나드만 지을 수 있다';
+  if (b === 'castle' && ri !== n.cap) return '성은 수도에만 지을 수 있다';
   if (n.gold < COST[b].gold) return '금이 모자라다';
   return null;
 }
@@ -152,9 +160,10 @@ function canMove(S, k, a, b) {
 }
 // 이동 가능한 유닛 수 (기병은 평지 2칸)
 function movable(S, k, a, b) {
-  const rd = S.regions[a].ready[k]; if (!rd) return { inf: 0, cav: 0, sie: 0 };
+  const rd = S.regions[a].ready[k], u = S.regions[a].u[k]; if (!rd || !u) return { inf: 0, cav: 0, sie: 0 };
   const c2 = moveCost(b) === 2;
-  return { inf: rd.inf, sie: rd.sie, cav: rd.cav + (c2 ? 0 : rd.cav1) };
+  // 전투·해산으로 줄어든 실제 병력보다 많아지지 않게
+  return { inf: Math.max(0, Math.min(rd.inf, u.inf)), sie: Math.max(0, Math.min(rd.sie, u.sie)), cav: Math.max(0, Math.min(rd.cav + (c2 ? 0 : rd.cav1), u.cav)) };
 }
 function move(S, k, a, b, m) {
   const e = canMove(S, k, a, b); if (e) return e;
@@ -425,13 +434,14 @@ function aiTurn(S, k) {
   const reserve = inc.upkeep * 2 + 4;
   const order = (PRI[pers] || PRI['균형형']);
   const spots = mine.slice().sort(() => rnd(S) - 0.5);
-  if (!buildup && !wars.length) for (const b of order) for (const i of spots) {
+  let nb2 = dif(S).maxB || 99;
+  if (!buildup && !wars.length && rnd(S) < dif(S).build) outer: for (const b of order) for (const i of spots) {
     if (n.gold - COST[b].gold < reserve) break;
-    if (!canBuild(S, k, i, b)) build(S, k, i, b);
+    if (!canBuild(S, k, i, b)) { build(S, k, i, b); if (--nb2 <= 0) break outer; }
   }
   // 3) 모집
   const enemiesNear = frontier(S, k);
-  const want = Math.max(3, Math.round(mine.length * (wars.length ? 2 : 0.8) + (buildup ? mine.length * 1.5 : 0)));
+  const want = Math.max(3, Math.round((mine.length * (wars.length ? 2 : 0.8) + (buildup ? mine.length * 1.5 : 0)) * dif(S).army));
   let have = armySize(S, k), guard = 0;
   while (have < want && guard++ < 12) {
     const atFront = enemiesNear.length ? enemiesNear : [n.cap];
@@ -607,6 +617,12 @@ function checkEnd(S) {
     S.over = { win: top === me, why: top === me ? `5년이 지났고 점수 1위(${sc[0][1]}점)로 끝났다. 점수 승리!` : `5년이 지났다. 1위는 ${nm(top)}(${sc[0][1]}점), 나는 ${score(S, me)}점.`, scores: sc };
   }
 }
+function migrate(S) {
+  if (!S.diff) S.diff = 'normal';
+  const caps = new Set(); for (const k in S.nations) { caps.add(S.nations[k].cap); caps.add(S.nations[k].capOrig); }
+  S.regions.forEach((r, i) => { if (!caps.has(i)) r.b = r.b.filter(b => b !== 'castle'); });
+  return S;
+}
 function continueGame(S) {
   if (!S.over || S.over.final) return '계속할 수 없다';
   S.endless = { t: S.turn, win: S.over.win, why: S.over.why }; S.over = null;
@@ -650,6 +666,6 @@ function stance(S, k, t) {
   return out;
 }
 const API = { jo, canEnter, COST, BNAME, UNAME, TNAME, UATK, UDEF, CAP_STACK, MAXT, setData, newGame, build, canBuild, recruit, canRecruit, move, canMove, movable, embark, sail, land, pillage,
-  insult, gift, declare, propose, proposePeace, breakTreaty, answer, endTurn, incomeOf, power, owned, armySize, neighbors, atWar, allied, uCount, dateOf, nm, score, aiTurn, regIncome, TREATY, continueGame, stance, PERS_NOTE, mood };
+  insult, gift, declare, propose, proposePeace, breakTreaty, answer, endTurn, incomeOf, power, owned, armySize, neighbors, atWar, allied, uCount, dateOf, nm, score, aiTurn, regIncome, TREATY, DIFF, migrate, continueGame, stance, PERS_NOTE, mood };
 if (typeof module !== 'undefined') module.exports = API; else root.Rules = API;
 })(this);
