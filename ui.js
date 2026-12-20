@@ -184,22 +184,12 @@ function toasts(list) {
   show.slice(0, 4).forEach((l, j) => {
     const a = ACT[l.act], k = l.who[0], el = document.createElement('div'); el.className = 'toast'; el.style.borderLeftColor = a[2];
     el.innerHTML = `<img src="mini-${k}.png" alt=""><div class="tx">${l.text}<small>${a[1] || a[0]}</small></div><span class="eff" style="color:${a[2]}">${a[0]}</span>`;
-    el.onclick = () => { el.remove(); nationSheet(k); };
+    el.onclick = () => { el.remove(); nationSheet(k, 'info'); };
     box.appendChild(el); setTimeout(() => { el.classList.add('out'); setTimeout(() => el.remove(), 450); }, 5200 + j * 700);
   });
   if (show.length > 4) { const el = document.createElement('div'); el.className = 'toast'; el.innerHTML = `<div class="tx">그 밖에 ${show.length - 4}건 — 외교에서 보기</div>`; el.onclick = () => { box.innerHTML = ''; dipSheet(); }; box.appendChild(el); setTimeout(() => el.remove(), 7000); }
 }
-function mySheet() {
-  const me = S.player, n = S.nations[me], inc = R.incomeOf(S, me);
-  const others = Object.keys(S.nations).filter(k => k !== me && S.nations[k].alive);
-  const list = (f, t) => { const a = others.filter(f); return a.length ? `<div class="lbl">${t}</div><div class="row">${a.map(k => `<button data-n="${k}" style="display:flex;gap:6px;align-items:center"><img src="mini-${k}.png" style="width:24px;height:16px;border:1px solid #000">${R.nm(k)}</button>`).join('')}</div>` : ''; };
-  let h = `<h2 style="display:flex;gap:10px;align-items:center"><img src="flag-${me}.png" style="width:60px;border:1px solid #000">${R.nm(me)}</h2>`;
-  h += `<div class="sub">${n.pers} · 지역 ${R.owned(S, me).length} · 군대 ${R.armySize(S, me)} · 국력 ${R.power(S, me)}</div>`;
-  h += `<div>금 <b>${n.gold}</b> (수입 ${inc.gold}, 유지비 ${inc.upkeep}) · 철 <b>${n.iron}</b> (+${inc.iron})</div>`;
-  h += list(k => R.atWar(S, me, k), '전쟁 중') + list(k => R.allied(S, me, k), '동맹') + list(k => S.nap[me][k] > S.turn, '불가침') + list(k => S.pass[me][k], '통행권');
-  h += `<div class="row" style="margin-top:12px"><button data-x="1">닫기</button></div>`;
-  sheetOpen(h); sheetHandler = b => { if (b.dataset.x) return sheetClose(); if (b.dataset.n) nationSheet(b.dataset.n); };
-}
+function mySheet() { nationSheet(S.player, 'info'); }
 function hint(t, ms) { const h = $('hint'); h.textContent = t; h.style.display = 'block'; clearTimeout(hintT); if (ms !== 0) hintT = setTimeout(() => h.style.display = 'none', ms || 2400); }
 function refresh() { recompose(); topBar(); mapBar(); draw(); if (sel) (sel.sea ? seaCard : regionCard)(sel.i); }
 
@@ -228,7 +218,7 @@ function regionCard(i) {
     if (d.coastal && d.sea.some(z => S.seas[z].f[me])) h += `<button data-emb="1">배에 태우기</button>`;
     h += `</div>`;
   }
-  h += `<div class="row"><button data-close="1">닫기</button>${r.owner !== me ? `<button data-dip="${r.owner}">${R.nm(r.owner)} 외교</button>` : ''}</div>`;
+  h += `<div class="row"><button data-close="1">닫기</button>${r.owner !== me ? `<button data-dip="${r.owner}">${R.nm(r.owner)} 상태창</button>` : ''}</div>`;
   card.innerHTML = h; card.style.display = 'block'; draw();
 }
 function seaCard(z) {
@@ -248,7 +238,7 @@ function seaCard(z) {
 card.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b || !sel) return; const me = S.player, i = sel.i;
   if (b.dataset.close) return hideCard();
-  if (b.dataset.dip) return nationSheet(b.dataset.dip);
+  if (b.dataset.dip) return nationSheet(b.dataset.dip, 'info');
   if (b.dataset.b) { const err = R.build(S, me, i, b.dataset.b); if (err) hint(err); save(); return refresh(); }
   if (b.dataset.r) return countPicker(`${R.UNAME[b.dataset.r]} 몇 부대?`, { n: 5 }, c => { const err = R.recruit(S, me, i, b.dataset.r, c.n); if (err) hint(err); save(); refresh(); }, b.dataset.r);
   if (b.dataset.mv) { const t = D.regions[i].adj.filter(j => !R.canMove(S, me, i, j)).map(j => ({ i: j, attack: R.atWar(S, me, S.regions[j].owner) || Object.keys(S.regions[j].u).some(x => R.atWar(S, me, x)) }));
@@ -339,20 +329,57 @@ function dipSheet() {
   ui().dip = lastId(); badges(); save();
   h += list.map(k => `<div class="nl" data-n="${k}">${flagImg(k)}<div class="nm">${R.nm(k)} ${status(k)}<small>${S.nations[k].pers} · 지역 ${R.owned(S, k).length} · 국력 ${R.power(S, k)}</small></div><div class="rel" style="color:${relColor(S.rel[me][k])}">${S.rel[me][k] > 0 ? '+' : ''}${S.rel[me][k]}</div></div>`).join('');
   h += `<div class="row" style="margin-top:12px"><button data-x="1">닫기</button></div>`;
-  sheetOpen(h); sheetHandler = b => { if (b.dataset.x) return sheetClose(); if (b.dataset.all) return inboxSheet(); if (b.dataset.n) nationSheet(b.dataset.n); };
+  sheetOpen(h); sheetHandler = b => { if (b.dataset.x) return sheetClose(); if (b.dataset.all) return inboxSheet(); if (b.dataset.n) nationSheet(b.dataset.n, 'info'); };
 }
 function inboxSheet() {
   const inbox = S.log.filter(toMe).reverse();
   sheetOpen(`<h2>받은 외교</h2>${inbox.map(l => ibRow(l, false)).join('')}<div class="row" style="margin-top:12px"><button data-b="1">외교로</button><button data-x="1">닫기</button></div>`);
-  sheetHandler = b => { if (b.dataset.x) return sheetClose(); if (b.dataset.b) return dipSheet(); if (b.dataset.n) nationSheet(b.dataset.n); };
+  sheetHandler = b => { if (b.dataset.x) return sheetClose(); if (b.dataset.b) return dipSheet(); if (b.dataset.n) nationSheet(b.dataset.n, 'info'); };
 }
-function nationSheet(k) {
+let natTab = 'info';
+function flagChip(k) { return `<button class="fc" data-n="${k}"><img src="mini-${k}.png" alt="">${R.nm(k)}</button>`; }
+function natStats(k) {
+  const n = S.nations[k], inc = R.incomeOf(S, k), u = { inf: 0, cav: 0, sie: 0 }, f = { ship: 0, load: 0 }, b = { castle: 0, farm: 0, factory: 0, port: 0, mine: 0 };
+  S.regions.forEach(r => { const x = r.u[k]; if (x) { u.inf += x.inf; u.cav += x.cav; u.sie += x.sie; } if (r.owner === k) r.b.forEach(t => b[t]++); });
+  S.seas.forEach(z => { const x = z.f[k]; if (x) { f.ship += x.ship; f.load += x.inf + x.cav; } });
+  const alive = Object.keys(S.nations).filter(x => S.nations[x].alive), rank = alive.sort((a, c) => R.power(S, c) - R.power(S, a)).indexOf(k) + 1;
+  return { n, inc, u, f, b, rank, alive: alive.length, regions: R.owned(S, k).length, power: R.power(S, k) };
+}
+function natInfo(k) {
+  const me = S.player, st = natStats(k), n = st.n, tiers = { big: '대국', mid: '중견국', small: '소국' };
+  const capName = D.regions[n.cap].name + (n.cap !== n.capOrig ? ` (원래 ${D.regions[n.capOrig].name})` : '');
+  let h = '';
+  if (k !== me) {
+    const sd = R.stance(S, k, me), dc = ['#7a7a70', '#d9b23a', '#e0842f', '#d0402f'][sd.danger], dl = ['낮음', '주의', '높음', '매우 높음'][sd.danger];
+    h += `<div class="stance" style="border-color:${dc}"><div class="st1"><span>우리에 대한 태도</span><b style="color:${relColor(sd.rel)}">${sd.mood}</b><span class="relv">관계도 ${sd.rel > 0 ? '+' : ''}${sd.rel}</span></div>`;
+    h += `<div class="st2">위협도 <b style="color:${dc}">${dl}</b> · 힘 ${sd.pr >= 1 ? '우리의 ' + sd.pr.toFixed(1) + '배' : '우리의 ' + Math.round(sd.pr * 100) + '%'}${sd.neighbor ? ' · 국경을 맞댐' : ''}</div>`;
+    h += `<ul>${sd.notes.map(t => `<li>${t}</li>`).join('')}</ul>`;
+    if (sd.treaty) h += `<div class="st3">우리가 제안하면 · ${['pass', 'nap', 'ally'].map(t => `${R.TREATY[t].name} <b style="color:${sd.treaty[t] ? '#8fcf7a' : '#e06a5a'}">${sd.treaty[t] ? '수락' : '거절'}</b>`).join(' · ')}</div>`;
+    h += `</div>`;
+  }
+  h += `<div class="lbl">성향</div><div class="txt"><b>${n.pers}</b> — ${R.PERS_NOTE[n.pers] || ''}</div>`;
+  h += `<div class="grid2">
+    <div><small>등급</small>${tiers[D.nations[k].tier]}</div><div><small>국력</small>${st.power} <span class="dim">(${st.alive}국 중 ${st.rank}위)</span></div>
+    <div><small>지역</small>${st.regions}</div><div><small>수도</small>${capName}</div>
+    <div><small>금</small>${n.gold} <span class="dim">(수입 ${st.inc.gold} − 유지 ${st.inc.upkeep})</span></div><div><small>철</small>${n.iron} <span class="dim">(+${st.inc.iron})</span></div>
+    <div><small>육군</small>보병 ${st.u.inf} · 기병 ${st.u.cav} · 공성 ${st.u.sie}</div><div><small>해군</small>함선 ${st.f.ship}${st.f.load ? ` · 탄 병력 ${st.f.load}` : ''}</div>
+  </div>`;
+  h += `<div class="lbl">건물</div><div class="txt">${['castle', 'farm', 'factory', 'port', 'mine'].map(t => `${R.BNAME[t]} <b>${st.b[t]}</b>`).join(' · ')}</div>`;
+  return h;
+}
+function natRel(k) {
+  const me = S.player, others = Object.keys(S.nations).filter(x => x !== k && S.nations[x].alive);
+  const grp = (f, t) => { const a = others.filter(f); return a.length ? `<div class="lbl">${t}</div><div class="row">${a.map(flagChip).join('')}</div>` : ''; };
+  let h = grp(x => R.atWar(S, k, x), '전쟁 중') + grp(x => R.allied(S, k, x), '동맹') + grp(x => S.nap[k][x] > S.turn, '불가침') + grp(x => S.pass[k][x], '통행권') + grp(x => S.truce[k][x] != null && S.truce[k][x] > S.turn, '휴전(강화 뒤)');
+  h += `<div class="lbl">모든 나라와의 관계도</div>`;
+  h += others.sort((a, b) => S.rel[k][b] - S.rel[k][a]).map(x => { const v = S.rel[k][x], w = Math.abs(v) / 2;
+    return `<div class="rl" data-n="${x}"><img src="mini-${x}.png" alt=""><span class="nm">${R.nm(x)}${x === me ? ' <em>우리</em>' : ''}</span><span class="bar"><i style="${v >= 0 ? 'left:50%' : `left:${50 - w}%`};width:${w}%;background:${v >= 0 ? '#5fae5a' : '#d0402f'}"></i></span><b style="color:${relColor(v)}">${v > 0 ? '+' : ''}${v}</b></div>`; }).join('');
+  return h;
+}
+function natAct(k) {
   const me = S.player, rel = S.rel[me][k], war = R.atWar(S, me, k);
-  let h = `<h2 style="display:flex;gap:10px;align-items:center">${flagImg(k).replace('<img', '<img style="width:54px;border:1px solid #000"')}${R.nm(k)}</h2>`;
-  h += `<div class="sub">${S.nations[k].pers} · 지역 ${R.owned(S, k).length} · 군대 ${R.armySize(S, k)} · 국력 ${R.power(S, k)} (내 국력 ${R.power(S, me)})</div>`;
-  h += `<div>관계도 <b style="color:${relColor(rel)}">${rel}</b> ${status(k)}</div>`;
   const cd = S.nations[me].cd[k] != null && S.turn - S.nations[me].cd[k] < 3;
-  h += `<div class="lbl">외교 행동</div><div class="row">`;
+  let h = `<div>관계도 <b style="color:${relColor(rel)}">${rel}</b> ${status(k)}</div><div class="lbl">외교 행동</div><div class="row">`;
   if (!war) {
     h += `<button data-a="gift">선물 (금 10, +10)</button><button data-a="insult" ${cd ? 'disabled' : ''}>모욕 (−10)</button><button data-a="threat" ${cd ? 'disabled' : ''}>위협 (−20)</button>`;
     if (!S.pass[me][k]) h += `<button data-a="pass" ${rel < 20 ? 'disabled' : ''}>통행권 제안 (20+)</button>`;
@@ -360,12 +387,22 @@ function nationSheet(k) {
     if (!R.allied(S, me, k)) h += `<button data-a="ally" ${rel < 70 ? 'disabled' : ''}>동맹 제안 (70+)</button>`; else h += `<button data-a="unally">동맹 깨기</button>`;
     if (!R.allied(S, me, k)) h += `<button class="warn" data-a="war">${rel < -50 ? '선전포고 (정당한 전쟁)' : '기습 선전포고 (모든 나라 −30)'}</button>`;
   } else h += `<button class="main" data-a="peace">강화 제안</button>`;
-  const hist = S.log.filter(l => l.act && l.who && l.who.includes(me) && l.who.includes(k)).slice(-5).reverse();
-  if (hist.length) h += `</div><div class="lbl">최근 주고받은 외교</div>` + hist.map(l => `<div style="font-size:13px;padding:4px 0;border-bottom:1px solid #333"><span style="color:var(--dim)">${R.dateOf(l.t)}</span> ${l.text}</div>`).join('') + `<div>`;
-  h += `</div><div class="row"><button data-a="back">목록으로</button><button data-x="1">닫기</button></div>`;
+  h += `</div>`;
+  const hist = S.log.filter(l => l.act && l.who && l.who.includes(me) && l.who.includes(k)).slice(-8).reverse();
+  if (hist.length) h += `<div class="lbl">최근 주고받은 외교</div>` + hist.map(l => `<div style="font-size:13px;padding:4px 0;border-bottom:1px solid #333"><span style="color:var(--dim)">${R.dateOf(l.t)}</span> ${l.text}</div>`).join('');
+  return h;
+}
+function nationSheet(k, tab) {
+  const me = S.player; if (tab) natTab = tab; if (k === me && natTab === 'act') natTab = 'info';
+  const sd = k !== me ? R.stance(S, k, me) : null;
+  let h = `<div class="nhead"><img src="flag-${k}.png" alt=""><div><h2>${R.nm(k)}${k === me ? ' <span class="tag">우리 나라</span>' : ''}</h2><div class="sub" style="margin:0">${S.nations[k].pers} · 지역 ${R.owned(S, k).length} · 국력 ${R.power(S, k)}${sd ? ` · <span style="color:${relColor(sd.rel)}">${sd.mood}</span>` : ''} ${k !== me ? status(k) : ''}</div></div></div>`;
+  const tabs = [['info', '상태'], ['rel', '외교 관계']]; if (k !== me) tabs.push(['act', '외교 행동']);
+  h += `<div class="tabs">${tabs.map(([t, l]) => `<button data-t="${t}" class="${t === natTab ? 'on' : ''}">${l}</button>`).join('')}</div>`;
+  h += natTab === 'rel' ? natRel(k) : natTab === 'act' ? natAct(k) : natInfo(k);
+  h += `<div class="row" style="margin-top:12px">${k !== me ? '<button data-a="back">나라 목록</button>' : ''}<button data-x="1">닫기</button></div>`;
   sheetOpen(h);
   sheetHandler = b => {
-    if (b.dataset.x) return sheetClose(); const a = b.dataset.a; if (!a) return;
+    if (b.dataset.x) return sheetClose(); if (b.dataset.t) return nationSheet(k, b.dataset.t); if (b.dataset.n && !b.dataset.a) return nationSheet(b.dataset.n, 'info'); const a = b.dataset.a; if (!a) return;
     if (a === 'back') return dipSheet();
     let e = null;
     if (a === 'gift') e = R.gift(S, me, k);
@@ -376,7 +413,7 @@ function nationSheet(k) {
     if (a === 'peace') e = R.proposePeace(S, me, k);
     if (a === 'war') { if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = '정말 선전포고? 한 번 더 누르세요'; return; } e = R.declare(S, me, k); }
     if (e === 'refused') hint(`${R.jo(R.nm(k), '이/가')} 거절했다`); else if (e) hint(e); else { const l = S.log[S.log.length - 1]; hint(l ? l.text : '완료'); }
-    save(); topBar(); recompose(); draw(); nationSheet(k);
+    save(); topBar(); recompose(); draw(); nationSheet(k, 'act');
   };
 }
 function logSheet(onlyMine) {

@@ -612,7 +612,38 @@ function endTurn(S) {
   endRound(S);
 }
 
+// ---------- 한 나라의 다른 나라에 대한 태도 (AI 판단과 같은 기준)
+const PERS_NOTE = {
+  '방어형': '먼저 싸움을 걸지 않고 성을 쌓으며 지킨다.', '호전적 방어형': '힘이 1.5배 넘게 앞서고 사이가 나쁜 이웃은 모욕·위협하다가 전쟁을 건다.',
+  '균형형': '힘이 2배 넘게 앞서고 사이가 나쁜 이웃은 압박해 온다.', '교역형': '선물과 통행권을 좋아하고 먼저 싸우지 않는다.',
+  '평화형': '선물을 보내고 조약을 맺으려 하며 먼저 싸우지 않는다.', '중립형': '동맹은 맺지 않고 먼저 싸우지 않는다.',
+  '약탈형': '사이가 나쁜 나라의 해안을 약탈한다. 불가침·동맹은 하지 않는다.', '호전형': '힘이 앞서면 이웃을 압박하고 전쟁을 건다. 통행권 말고는 조약을 받지 않는다.' };
+function mood(v) { return v >= 70 ? '매우 우호적' : v >= 40 ? '우호적' : v >= 20 ? '호의적' : v > -20 ? '중립' : v > -50 ? '냉담' : '적대적'; }
+function stance(S, k, t) {
+  const n = S.nations[k], pers = n.pers, rel = S.rel[k][t], nb = neighbors(S, k).includes(t);
+  const pk = power(S, k), pt = power(S, t), pr = pk / Math.max(1, pt);
+  const out = { rel, mood: mood(rel), danger: 0, notes: [], war: atWar(S, k, t), neighbor: nb, pr };
+  if (out.war) {
+    out.mood = '전쟁 중'; out.danger = 3; out.peace = aiAcceptsPeace(S, k, t);
+    out.notes.push(out.peace ? '지금 강화를 제안하면 받아들일 것 같다.' : '아직 강화할 생각이 없다.');
+    return out;
+  }
+  out.treaty = {}; for (const ty in TREATY) out.treaty[ty] = aiAcceptsTreaty(S, k, t, ty);
+  if (INVADE[k] && S.flags.invaded && pers === HOSTILE && INVADE[k].some(g => g.includes(t))) { out.danger = 3; out.notes.push('대륙 침공의 목표로 삼고 있다.'); }
+  const ratio = { '호전형': 1.0, '균형형': 2.0, '호전적 방어형': 1.5 }[pers];
+  if (ratio && nb && !allied(S, k, t) && !(S.nap[k][t] > S.turn)) {
+    const limit = pers === HOSTILE ? 0 : -30;
+    if (pr >= ratio && rel < limit) { out.danger = Math.max(out.danger, rel < -50 ? 3 : 2); out.notes.push(rel < -50 ? '언제든 선전포고할 수 있다.' : '모욕·위협으로 관계를 깎아 올 수 있다.'); }
+    else if (pr >= ratio * 0.75 && rel < limit + 20) { out.danger = Math.max(out.danger, 1); out.notes.push('힘이 더 벌어지면 압박해 올 수 있다.'); }
+  }
+  if (pers === '약탈형' && rel < 0 && S.regions.some((r, i) => r.owner === t && D.regions[i].coastal)) { out.danger = Math.max(out.danger, 1); out.notes.push('우리 해안을 약탈할 수 있다.'); }
+  if (S.nap[k][t] > S.turn) out.notes.push(`불가침 조약이 ${dateOf(S.nap[k][t])}까지 있다.`);
+  if (S.truce[k][t] != null && S.truce[k][t] > S.turn) out.notes.push(`강화 뒤라 ${dateOf(S.truce[k][t])}까지는 선전포고할 수 없다.`);
+  if (rel < -50) out.notes.push('서로 정당한 전쟁을 선포할 수 있는 사이다.');
+  if (!out.notes.length) out.notes.push(rel >= 20 ? '우리와 잘 지내려 한다.' : '우리에게 특별한 움직임은 없다.');
+  return out;
+}
 const API = { jo, canEnter, COST, BNAME, UNAME, TNAME, UATK, UDEF, CAP_STACK, MAXT, setData, newGame, build, canBuild, recruit, canRecruit, move, canMove, movable, embark, sail, land, pillage,
-  insult, gift, declare, propose, proposePeace, breakTreaty, answer, endTurn, incomeOf, power, owned, armySize, neighbors, atWar, allied, uCount, dateOf, nm, score, aiTurn, regIncome, TREATY };
+  insult, gift, declare, propose, proposePeace, breakTreaty, answer, endTurn, incomeOf, power, owned, armySize, neighbors, atWar, allied, uCount, dateOf, nm, score, aiTurn, regIncome, TREATY, stance, PERS_NOTE, mood };
 if (typeof module !== 'undefined') module.exports = API; else root.Rules = API;
 })(this);
