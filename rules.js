@@ -191,8 +191,7 @@ function arrive(S, k, ri, from) {
   if (foes.length) battle(S, k, ri, foes, from);
   if (!r.u[k] || !uCount(r.u[k])) return;
   if (atWar(S, k, r.owner) && !enemiesIn(S, k, ri).length) {
-    if (r.b.includes('castle')) { if (!r.siege || r.siege.n !== k) { r.siege = { n: k, t: 0 }; log(S, 'war', `${nm(k)} 군이 ${rname(ri)}의 성을 포위했다.`, [k, r.owner]); } }
-    else capture(S, k, ri);
+    capture(S, k, ri); // 성은 전투 때 방어력 2배만 준다 (포위 없음)
   }
 }
 function battle(S, k, ri, foes, from) {
@@ -540,14 +539,8 @@ function invadeStep(S, k) {
 
 // ---------- 한 달 마무리
 function endRound(S) {
-  // 포위
-  S.regions.forEach((r, i) => {
-    if (!r.siege) return; const k = r.siege.n;
-    if (!r.u[k] || !uCount(r.u[k]) || !atWar(S, k, r.owner) || enemiesIn(S, k, i).length) { r.siege = null; return; }
-    r.siege.t++; if (r.siege.t >= (r.u[k].sie > 0 ? 1 : 2)) capture(S, k, i);
-  });
   // 적 땅에 남아 있는데 지키는 군대가 없으면 점령
-  S.regions.forEach((r, i) => { for (const k in r.u) if (atWar(S, k, r.owner) && uCount(r.u[k]) && !enemiesIn(S, k, i).length && !r.b.includes('castle')) capture(S, k, i); });
+  S.regions.forEach((r, i) => { for (const k in r.u) if (atWar(S, k, r.owner) && uCount(r.u[k]) && !enemiesIn(S, k, i).length) capture(S, k, i); });
   // 설원 소모, 보급
   S.regions.forEach((r, i) => { for (const k in r.u) {
     if (D.regions[i].terrain === 'snow' && k !== 'sita' && r.owner !== k) takeLoss(r.u[k], 1);
@@ -619,6 +612,7 @@ function checkEnd(S) {
 }
 function migrate(S) {
   if (!S.diff) S.diff = 'normal';
+  S.regions.forEach(r => { r.siege = null; });
   const caps = new Set(); for (const k in S.nations) { caps.add(S.nations[k].cap); caps.add(S.nations[k].capOrig); }
   S.regions.forEach((r, i) => { if (!caps.has(i)) r.b = r.b.filter(b => b !== 'castle'); });
   return S;

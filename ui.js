@@ -145,7 +145,6 @@ function draw() {
     const list = Object.keys(r.u).filter(n => R.uCount(r.u[n])); if (!list.length) return;
     const d = D.regions[i];
     list.forEach((n, j) => { ctx.save(); ctx.translate(d.x, d.y + (15 + j * 22) * k); ctx.scale(k, k); badge(0, 0, '⚔' + R.uCount(r.u[n]), D.nations[n].color.join(','), n); ctx.restore(); });
-    if (r.siege) { ctx.save(); ctx.translate(d.x + 22 * k, d.y - 6 * k); ctx.scale(k, k); ctx.font = '15px sans-serif'; ctx.fillText('🔥', 0, 0); ctx.restore(); }
   });
   S.seas.forEach((z, i) => {
     const list = Object.keys(z.f); const d = D.seas[i];
@@ -202,7 +201,6 @@ function regionCard(i) {
   sel = { i }; const r = S.regions[i], d = D.regions[i], me = S.player, mine = r.owner === me;
   let h = `<h3>${flagImg(r.owner)}${d.name}</h3><div class="sub">${R.nm(r.owner)} · ${R.TNAME[d.terrain]}${d.coastal ? ' · 해안' : ''} · 금 +${R.regIncome(S, i)}${S.nations[r.owner].cap === i ? ' · <b>수도</b>' : ''}</div>`;
   h += `<div>${r.b.length ? r.b.map(b => `<span class="tag">${R.BNAME[b]}</span>`).join('') : '<span class="sub">건물 없음</span>'}</div>`;
-  if (r.siege) h += `<div class="sub" style="color:#f0a08c">${R.nm(r.siege.n)} 군이 포위 중 (${r.siege.t}개월째)</div>`;
   const units = Object.keys(r.u).filter(n => R.uCount(r.u[n]));
   if (units.length) h += `<div class="lbl">주둔 군대</div>` + units.map(n => `<div>${flagImg(n).replace('<img', '<img style="height:14px;vertical-align:-2px;border:1px solid #000"')} ${R.nm(n)}: ${unitLine(r.u[n])}</div>`).join('');
   if (mine) {
@@ -444,7 +442,7 @@ function helpSheet() {
   · 지역마다 한 달에 한 번 건물 짓기나 모집을 할 수 있다. 건물은 지역마다 2개까지(수도는 제한 없음). 성은 수도에만 있다.<br>
   · 수입: 지역 금 1(사막 0), 항구 +1, 공장 +2, 농장 +2, 광산은 철 +2. 유닛마다 매달 금 1의 유지비.<br>
   · 공장은 버나드만 새로 지을 수 있다. 다른 나라는 수도에 처음부터 있는 공장(또는 점령한 공장)에서만 기병·공성병기를 모집한다.<br>
-  · 전투: 공격력 합 vs 방어력 합(지형·성 보너스). 진 쪽은 절반을, 이긴 쪽은 4분의 1을 잃는다. 성은 2개월 포위해야 함락(공성병기가 있으면 1개월).<br>
+  · 전투: 공격력 합 vs 방어력 합(지형·성 보너스). 진 쪽은 절반을, 이긴 쪽은 4분의 1을 잃는다. 성은 방어력을 2배로 높인다(공성병기가 있으면 그 보너스를 무시). 지키는 군대가 없으면 바로 점령된다.<br>
   · 외교: 관계도 −50 미만이면 정당한 전쟁, 그 위에서 선전포고하면 모든 나라와 −30. 모욕·위협은 같은 나라에 3개월에 한 번.<br>
   · 남의 땅은 통행권·동맹·전쟁이 있어야 지날 수 있다. 함선 1척에 2부대를 태운다.<br>
   · 승리하거나 5년이 지나도 계속 플레이를 고를 수 있다. 그때부터는 모든 영토를 잃을 때만 끝난다.<br>
