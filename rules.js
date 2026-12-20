@@ -596,7 +596,8 @@ function score(S, k) { let s = 0; S.regions.forEach(r => { if (r.owner === k) s 
 function checkEnd(S) {
   if (S.over) return;
   const me = S.player, mine = owned(S, me).length;
-  if (!mine) { S.over = { win: false, why: '모든 영토를 잃었다.' }; return; }
+  if (!mine) { S.over = { win: false, final: true, why: '모든 영토를 잃었다.' }; return; }
+  if (S.endless) return; // 승리(또는 5년) 뒤 계속하는 중: 멸망 말고는 끝나지 않는다
   if (mine >= Math.ceil(D.regions.length / 2)) { S.over = { win: true, why: `대륙 지역의 절반(${mine}곳)을 차지했다. 패권 승리!` }; return; }
   let caps = 0; for (const k in S.nations) if (k !== me && S.regions[S.nations[k].capOrig].owner === me) caps++;
   if (caps >= 5) { S.over = { win: true, why: `다른 나라의 수도 자리 ${caps}곳을 차지했다. 수도 점령 승리!` }; return; }
@@ -605,6 +606,11 @@ function checkEnd(S) {
     const top = sc[0][0];
     S.over = { win: top === me, why: top === me ? `5년이 지났고 점수 1위(${sc[0][1]}점)로 끝났다. 점수 승리!` : `5년이 지났다. 1위는 ${nm(top)}(${sc[0][1]}점), 나는 ${score(S, me)}점.`, scores: sc };
   }
+}
+function continueGame(S) {
+  if (!S.over || S.over.final) return '계속할 수 없다';
+  S.endless = { t: S.turn, win: S.over.win, why: S.over.why }; S.over = null;
+  log(S, 'event', '대륙의 역사는 계속된다. (계속 플레이)'); return null;
 }
 function endTurn(S) {
   if (S.over) return;
@@ -644,6 +650,6 @@ function stance(S, k, t) {
   return out;
 }
 const API = { jo, canEnter, COST, BNAME, UNAME, TNAME, UATK, UDEF, CAP_STACK, MAXT, setData, newGame, build, canBuild, recruit, canRecruit, move, canMove, movable, embark, sail, land, pillage,
-  insult, gift, declare, propose, proposePeace, breakTreaty, answer, endTurn, incomeOf, power, owned, armySize, neighbors, atWar, allied, uCount, dateOf, nm, score, aiTurn, regIncome, TREATY, stance, PERS_NOTE, mood };
+  insult, gift, declare, propose, proposePeace, breakTreaty, answer, endTurn, incomeOf, power, owned, armySize, neighbors, atWar, allied, uCount, dateOf, nm, score, aiTurn, regIncome, TREATY, continueGame, stance, PERS_NOTE, mood };
 if (typeof module !== 'undefined') module.exports = API; else root.Rules = API;
 })(this);

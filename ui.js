@@ -159,7 +159,7 @@ function topBar() {
   const me = S.player, n = S.nations[me], inc = R.incomeOf(S, me);
   const net = inc.gold - inc.upkeep;
   const f = $('myFlag'); if (f.dataset.k !== me) { f.src = `flag-${me}.png`; f.dataset.k = me; }
-  $('res').innerHTML = `<div class="nm">${R.nm(me)}<span class="dt">${R.dateOf(S.turn)}</span></div><div class="rs"><span><em>금</em>${n.gold} <b style="color:${net >= 0 ? '#8fcf7a' : '#e06a5a'};font-weight:600">${net >= 0 ? '+' : ''}${net}</b></span><span><em>철</em>${n.iron} <b style="color:#8fcf7a;font-weight:600">+${inc.iron}</b></span><span><em>땅</em>${R.owned(S, me).length}</span></div>`;
+  $('res').innerHTML = `<div class="nm">${R.nm(me)}<span class="dt">${R.dateOf(S.turn)}${S.endless ? ' · 계속 중' : ''}</span></div><div class="rs"><span><em>금</em>${n.gold} <b style="color:${net >= 0 ? '#8fcf7a' : '#e06a5a'};font-weight:600">${net >= 0 ? '+' : ''}${net}</b></span><span><em>철</em>${n.iron} <b style="color:#8fcf7a;font-weight:600">+${inc.iron}</b></span><span><em>땅</em>${R.owned(S, me).length}</span></div>`;
   badges();
 }
 // ---------- 받은 외교 (AI가 나에게 한 행동)
@@ -357,6 +357,7 @@ function natInfo(k) {
     if (sd.treaty) h += `<div class="st3">우리가 제안하면 · ${['pass', 'nap', 'ally'].map(t => `${R.TREATY[t].name} <b style="color:${sd.treaty[t] ? '#8fcf7a' : '#e06a5a'}">${sd.treaty[t] ? '수락' : '거절'}</b>`).join(' · ')}</div>`;
     h += `</div>`;
   }
+  if (k === me && S.endless) h += `<div class="stance" style="border-color:#c9a64a"><b style="color:var(--gold)">${S.endless.win ? '이미 승리한 나라' : '5년 기한을 넘겨 계속 중'}</b><div class="st2">${R.dateOf(S.endless.t)} · ${S.endless.why}</div></div>`;
   h += `<div class="lbl">성향</div><div class="txt"><b>${n.pers}</b> — ${R.PERS_NOTE[n.pers] || ''}</div>`;
   h += `<div class="grid2">
     <div><small>등급</small>${tiers[D.nations[k].tier]}</div><div><small>국력</small>${st.power} <span class="dim">(${st.alive}국 중 ${st.rank}위)</span></div>
@@ -446,6 +447,7 @@ function helpSheet() {
   · 전투: 공격력 합 vs 방어력 합(지형·성 보너스). 진 쪽은 절반을, 이긴 쪽은 4분의 1을 잃는다. 성은 2개월 포위해야 함락(공성병기가 있으면 1개월).<br>
   · 외교: 관계도 −50 미만이면 정당한 전쟁, 그 위에서 선전포고하면 모든 나라와 −30. 모욕·위협은 같은 나라에 3개월에 한 번.<br>
   · 남의 땅은 통행권·동맹·전쟁이 있어야 지날 수 있다. 함선 1척에 2부대를 태운다.<br>
+  · 승리하거나 5년이 지나도 계속 플레이를 고를 수 있다. 그때부터는 모든 영토를 잃을 때만 끝난다.<br>
   · 3년째가 끝나갈 무렵 시타와 버나드의 움직임을 조심하라.</div><div class="row"><button data-x="1">닫기</button></div>`);
   sheetHandler = b => { if (b.dataset.x) sheetClose(); };
 }
@@ -463,8 +465,17 @@ function pendingSheet() {
 }
 function checkOver() {
   if (!S.over) return;
-  sheetOpen(`<h2>${S.over.win ? '승리!' : '패배'}</h2><div style="font-size:16px;line-height:1.6">${S.over.why}</div>${S.over.scores ? '<div class="lbl">점수</div>' + S.over.scores.slice(0, 6).map(([k, v]) => `<div>${R.nm(k)} ${v}점</div>`).join('') : ''}<div class="row" style="margin-top:14px"><button data-x="1">지도 보기</button><button class="main" data-nw="1">새 게임</button></div>`);
-  sheetHandler = b => { if (b.dataset.x) sheetClose(); if (b.dataset.nw) { sheetClose(); startScreen(true); } };
+  const o = S.over, canGo = !o.final;
+  let h = `<h2>${o.win ? '승리!' : o.final ? '패배' : '5년이 지났다'}</h2><div style="font-size:16px;line-height:1.6">${o.why}</div>`;
+  if (o.scores) h += '<div class="lbl">점수</div>' + o.scores.slice(0, 6).map(([k, v]) => `<div style="display:flex;gap:8px;align-items:center;padding:2px 0"><img src="mini-${k}.png" style="width:24px;height:16px;border:1px solid #000">${R.nm(k)} ${v}점</div>`).join('');
+  if (canGo) h += `<div style="margin-top:12px;font-size:15px">이대로 <b>계속 플레이</b>할까요? 계속하면 기한 없이 이어지고, 모든 영토를 잃을 때만 끝나요.</div>`;
+  h += `<div class="row" style="margin-top:14px">${canGo ? '<button class="main" data-go="1">계속 플레이</button>' : ''}<button data-x="1">지도 보기</button><button ${canGo ? '' : 'class="main"'} data-nw="1">새 게임</button></div>`;
+  sheetOpen(h);
+  sheetHandler = b => {
+    if (b.dataset.x) sheetClose();
+    if (b.dataset.go) { const e = R.continueGame(S); if (e) return hint(e); save(); sheetClose(); refresh(); hint('계속 플레이 — 이제 기한이 없어요', 3000); }
+    if (b.dataset.nw) { if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = '정말 새 게임? 한 번 더 누르세요'; return; } sheetClose(); startScreen(true); }
+  };
 }
 
 // ---------- 턴 넘기기
