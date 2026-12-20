@@ -20,12 +20,33 @@ button:disabled { opacity:.4; }
 button.main { background:#6b5a24; border-color:#a88c3c; font-weight:700; }
 button.warn { background:#6b2a24; border-color:#a8483c; }
 #map { position:fixed; inset:0; width:100%; height:100%; touch-action:none; }
-#top { position:fixed; left:0; right:0; top:0; padding:calc(env(safe-area-inset-top) + 6px) 10px 6px; display:flex; gap:8px; align-items:center;
-  background:linear-gradient(#000c,#0000); pointer-events:none; }
-#top > * { pointer-events:auto; }
-#res { flex:1; font-size:14px; line-height:1.3; text-shadow:0 1px 2px #000; }
-#res b { color:var(--gold); }
-#top button { padding:7px 10px; font-size:14px; background:#262925e6; }
+#top { position:fixed; left:0; right:0; top:0; z-index:5; padding:calc(env(safe-area-inset-top) + 7px) 8px 7px; display:flex; gap:6px; align-items:center;
+  background:linear-gradient(#33312a,#1e1d19); border-bottom:2px solid #8f7634; box-shadow:0 3px 12px #000b; }
+#top::after { content:""; position:absolute; left:0; right:0; bottom:-5px; height:3px; background:linear-gradient(90deg,#0000,#e2c77e55,#0000); }
+#meBtn { display:flex; align-items:center; gap:8px; margin-right:2px; flex:1; min-width:0; padding:0; background:none; border:0; text-align:left; }
+#myFlag { width:44px; height:29px; border-radius:3px; border:1px solid #000; box-shadow:0 0 0 2px #a88c3c, 0 2px 6px #000; flex:none; }
+#res { min-width:0; line-height:1.25; }
+#res .nm { font-size:15px; font-weight:800; color:var(--gold); letter-spacing:.5px; }
+#res .dt { font-size:12px; color:var(--dim); font-weight:400; margin-left:4px; }
+#res .rs { font-size:12px; overflow:hidden; text-overflow:clip; white-space:nowrap; margin-top:2px; }
+#res .rs span { display:inline-block; background:#0006; border:1px solid #4a4636; border-radius:7px; padding:0 4px; margin-right:2px; }
+#res .rs em { font-style:normal; color:var(--dim); margin-right:3px; }
+.tb { position:relative; display:flex; flex-direction:column; align-items:center; gap:1px; padding:5px 6px 4px; min-width:41px; font-size:11px; flex:none; color:#e9dfc2;
+  background:linear-gradient(#4a4535,#2f2c23); border:1px solid #8f7634; border-radius:10px; }
+.tb b { font-size:17px; line-height:1; font-weight:400; }
+.tb i { position:absolute; top:-6px; right:-6px; min-width:18px; height:18px; padding:0 4px; border-radius:9px; background:#c8402f; color:#fff; font-style:normal; font-size:11px; font-weight:700; line-height:18px; text-align:center; border:1px solid #1e1d19; display:none; }
+#toasts { position:fixed; left:8px; right:8px; top:calc(env(safe-area-inset-top) + 62px); z-index:9; display:flex; flex-direction:column; gap:6px; pointer-events:none; align-items:center; }
+.toast { pointer-events:auto; display:flex; align-items:center; gap:9px; width:100%; max-width:440px; background:#211f1ae8; border:1px solid #5a523a; border-left:5px solid #888; border-radius:10px; padding:7px 10px; box-shadow:0 4px 14px #000a; font-size:14px; animation:tin .25s ease-out; transition:opacity .4s, transform .4s; }
+.toast img { width:36px; height:24px; border:1px solid #000; flex:none; }
+.toast .tx { flex:1; min-width:0; } .toast .tx small { display:block; font-size:11px; color:var(--dim); }
+.toast .eff { font-weight:800; font-size:13px; white-space:nowrap; }
+.toast.out { opacity:0; transform:translateY(-10px); }
+@keyframes tin { from { opacity:0; transform:translateY(-12px); } to { opacity:1; transform:none; } }
+.ib { display:flex; align-items:center; gap:9px; padding:7px 4px; border-bottom:1px solid #333; font-size:14px; }
+.ib img { width:33px; height:22px; border:1px solid #000; flex:none; }
+.ib .tx { flex:1; } .ib small { color:var(--dim); font-size:11px; display:block; }
+.ib .act { font-size:12px; font-weight:800; padding:2px 6px; border-radius:6px; white-space:nowrap; }
+.ib.new { background:#3a33201a; } .ib.new .tx::before { content:"● "; color:#e2c77e; font-size:10px; }
 #bottom { position:fixed; left:0; right:0; bottom:0; padding:8px 10px calc(env(safe-area-inset-bottom) + 8px); pointer-events:none; }
 #bottom > * { pointer-events:auto; }
 #card { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:12px; max-height:52vh; overflow:auto; margin-bottom:8px; display:none; box-shadow:0 4px 18px #000a; }
@@ -38,7 +59,7 @@ button.warn { background:#6b2a24; border-color:#a8483c; }
 .lbl { font-size:12px; color:var(--dim); margin-top:8px; }
 #endbar { display:flex; gap:8px; }
 #endbar button { flex:1; padding:13px; font-size:16px; }
-#hint { position:fixed; left:50%; top:calc(env(safe-area-inset-top) + 54px); transform:translateX(-50%); background:#000c; padding:8px 14px; border-radius:20px; font-size:14px; display:none; white-space:nowrap; }
+#hint { position:fixed; z-index:14; left:50%; top:calc(env(safe-area-inset-top) + 66px); transform:translateX(-50%); background:#000c; padding:8px 14px; border-radius:20px; font-size:14px; display:none; white-space:nowrap; }
 .sheet { position:fixed; inset:0; background:#000a; display:none; align-items:flex-end; justify-content:center; z-index:10; }
 .sheet > div { background:var(--panel); width:100%; max-width:560px; max-height:86vh; overflow:auto; border-radius:16px 16px 0 0; padding:16px 14px calc(env(safe-area-inset-bottom) + 16px); border-top:1px solid var(--line); }
 .sheet h2 { margin:0 0 10px; font-size:20px; }
@@ -62,7 +83,8 @@ button.warn { background:#6b2a24; border-color:#a8483c; }
 </head>
 <body>
 <canvas id="map"></canvas>
-<div id="top"><div id="res"></div><button id="bDip">외교</button><button id="bLog">소식</button><button id="bMenu">☰</button></div>
+<div id="top"><button id="meBtn"><img id="myFlag" alt=""><div id="res"></div></button><button class="tb" id="bDip"><b>&#x2696;&#xFE0E;</b>외교<i id="nDip"></i></button><button class="tb" id="bLog"><b>&#x2709;&#xFE0E;</b>소식<i id="nLog"></i></button><button class="tb" id="bMenu"><b>☰</b>메뉴</button></div>
+<div id="toasts"></div>
 <div id="hint"></div>
 <div id="bottom"><div id="card"></div><div id="endbar"><button class="main" id="bEnd">이번 달 마치기</button></div></div>
 <div class="sheet" id="sheet"><div id="sheetIn"></div></div>

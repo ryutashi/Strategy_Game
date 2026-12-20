@@ -60,7 +60,7 @@ const nm = k => (D.nations[k] || { name: k }).name;
 function jo(w, p) { const c = w.charCodeAt(w.length - 1); const has = c >= 0xAC00 && c <= 0xD7A3 && (c - 0xAC00) % 28 !== 0; const rieul = has && (c - 0xAC00) % 28 === 8;
   const [a, b] = p.split('/'); if (p === '으로/로') return w + (has && !rieul ? '으로' : '로'); return w + (has ? a : b); }
 const rname = i => D.regions[i].name;
-function log(S, kind, text, who) { S.log.push({ t: S.turn, kind, text, who: who || null }); if (S.log.length > 400) S.log.splice(0, S.log.length - 400); }
+function log(S, kind, text, who, act) { S.logSeq = (S.logSeq || 0) + 1; const e = { id: S.logSeq, t: S.turn, kind, text, who: who || null }; if (act) e.act = act; S.log.push(e); if (S.log.length > 400) S.log.splice(0, S.log.length - 400); }
 function dateOf(t) { return `${Math.floor((t - 1) / 12) + 1}년 ${((t - 1) % 12) + 1}월`; }
 function addU(S, ri, k, t, c) { const r = S.regions[ri]; r.u[k] = r.u[k] || { inf: 0, cav: 0, sie: 0 }; r.u[k][t] += c; }
 function uCount(u) { return u ? u.inf + u.cav + u.sie : 0; }
@@ -275,7 +275,7 @@ function pillage(S, k, zi, ri) {
   if (!D.regions[ri].sea.includes(zi)) return '해역과 닿은 지역이 아니다';
   const o = S.regions[ri].owner; if (o === k || allied(S, k, o)) return '내 편의 땅이다';
   f.pil = true; S.regions[ri].pil = true; S.nations[k].gold += 3; relAdd(S, k, o, -10);
-  log(S, 'war', `${nm(k)} 함대가 ${rname(ri)} 해안을 약탈했다.`, [k, o]); return null;
+  log(S, 'war', `${nm(k)} 함대가 ${rname(ri)} 해안을 약탈했다.`, [k, o], 'pillage'); return null;
 }
 
 // ---------- 외교
@@ -283,12 +283,12 @@ function cooldown(S, k, t) { const c = S.nations[k].cd[t]; return c != null && S
 function insult(S, k, t, hard) {
   if (cooldown(S, k, t)) return '같은 나라에는 3개월에 한 번만 할 수 있다';
   S.nations[k].cd[t] = S.turn; relAdd(S, k, t, hard ? -20 : -10);
-  log(S, 'dip', `${jo(nm(k), '이/가')} ${jo(nm(t), '을/를')} ${hard ? '위협했다' : '모욕했다'}.`, [k, t]); return null;
+  log(S, 'dip', `${jo(nm(k), '이/가')} ${jo(nm(t), '을/를')} ${hard ? '위협했다' : '모욕했다'}.`, [k, t], hard ? 'threat' : 'insult'); return null;
 }
 function gift(S, k, t) {
   const n = S.nations[k]; if (n.gold < 10) return '금 10이 필요하다'; if (n.gift === S.turn) return '선물은 한 달에 한 번';
   n.gold -= 10; n.gift = S.turn; S.nations[t].gold += 10; relAdd(S, k, t, 10);
-  log(S, 'dip', `${jo(nm(k), '이/가')} ${nm(t)}에게 금 10을 선물했다.`, [k, t]); return null;
+  log(S, 'dip', `${jo(nm(k), '이/가')} ${nm(t)}에게 금 10을 선물했다.`, [k, t], 'gift'); return null;
 }
 function declare(S, k, t, scripted) {
   if (atWar(S, k, t)) return '이미 전쟁 중이다';
@@ -299,18 +299,18 @@ function declare(S, k, t, scripted) {
   if (!just || napBroken) for (const x in S.nations) if (x !== k && S.nations[x].alive) relAdd(S, k, x, napBroken && !just ? -60 : -30);
   delete S.pass[k][t]; delete S.pass[t][k]; delete S.nap[k][t]; delete S.nap[t][k];
   S.war[k][t] = S.war[t][k] = S.turn; S.nations[k].lostAt[t] = 0; S.nations[t].lostAt[k] = 0;
-  log(S, 'war', `${jo(nm(k), '이/가')} ${nm(t)}에게 ${just ? '선전포고했다' : '기습 선전포고했다'}.`, [k, t]);
+  log(S, 'war', `${jo(nm(k), '이/가')} ${nm(t)}에게 ${just ? '선전포고했다' : '기습 선전포고했다'}.`, [k, t], just ? 'war' : 'surprise');
   // 동맹 참전
   for (const x in S.ally[t]) {
     if (x === k || !S.nations[x].alive || atWar(S, x, k)) continue;
-    if (x === S.player) S.pending.push({ type: 'call', from: t, against: k });
+    if (x === S.player) { S.pending.push({ type: 'call', from: t, against: k }); log(S, 'dip', `동맹 ${jo(nm(t), '이/가')} ${jo(nm(k), '과/와')}의 전쟁에 참전을 요청했다.`, [t, x], 'call'); }
     else if (S.nations[x].pers !== '중립형' && !allied(S, x, k)) joinWar(S, x, k, t);
-    else { relAdd(S, x, t, -40); log(S, 'dip', `${jo(nm(x), '은/는')} ${nm(t)}의 참전 요청을 거절했다.`, [x, t]); }
+    else { relAdd(S, x, t, -40); log(S, 'dip', `${jo(nm(x), '은/는')} ${nm(t)}의 참전 요청을 거절했다.`, [x, t], 'refuse'); }
   }
   if (t === S.player && !scripted) {}
   return null;
 }
-function joinWar(S, x, k, t) { S.war[x][k] = S.war[k][x] = S.turn; S.nations[x].lostAt[k] = 0; S.nations[k].lostAt[x] = 0; log(S, 'war', `${jo(nm(x), '이/가')} 동맹 ${jo(nm(t), '을/를')} 도와 ${jo(nm(k), '과/와')} 전쟁에 들어갔다.`, [x, k]); }
+function joinWar(S, x, k, t) { S.war[x][k] = S.war[k][x] = S.turn; S.nations[x].lostAt[k] = 0; S.nations[k].lostAt[x] = 0; log(S, 'war', `${jo(nm(x), '이/가')} 동맹 ${jo(nm(t), '을/를')} 도와 ${jo(nm(k), '과/와')} 전쟁에 들어갔다.`, [x, k], 'join'); }
 const TREATY = { pass: { need: 20, name: '통행권' }, nap: { need: 40, name: '불가침' }, ally: { need: 70, name: '동맹' } };
 function aiAcceptsTreaty(S, t, k, type) {
   const p = S.nations[t].pers, r = S.rel[t][k];
@@ -325,7 +325,7 @@ function propose(S, k, t, type) {
   if (type === 'ally' && allied(S, k, t)) return '이미 동맹이다';
   if (type === 'pass' && S.pass[k][t]) return '이미 통행권이 있다';
   if (type === 'nap' && S.nap[k][t] != null && S.turn < S.nap[k][t]) return '이미 불가침 중이다';
-  if (t === S.player) { S.pending.push({ type: 'treaty', from: k, treaty: type }); return null; }
+  if (t === S.player) { if (S.pending.some(p => p.type === 'treaty' && p.from === k)) return null; S.pending.push({ type: 'treaty', from: k, treaty: type }); log(S, 'dip', `${jo(nm(k), '이/가')} ${jo(TREATY[type].name, '을/를')} 제안해 왔다.`, [k, t], 'offer'); return null; }
   if (!aiAcceptsTreaty(S, t, k, type)) { log(S, 'dip', `${jo(nm(t), '이/가')} ${nm(k)}의 ${TREATY[type].name} 제안을 거절했다.`, [k, t]); return 'refused'; }
   sign(S, k, t, type); return null;
 }
@@ -334,12 +334,12 @@ function sign(S, k, t, type) {
   if (type === 'nap') S.nap[k][t] = S.nap[t][k] = S.turn + 10;
   if (type === 'ally') S.ally[k][t] = S.ally[t][k] = true;
   relAdd(S, k, t, 5);
-  log(S, 'dip', `${jo(nm(k), '과/와')} ${jo(nm(t), '이/가')} ${jo(TREATY[type].name, '을/를')} 맺었다.`, [k, t]);
+  log(S, 'dip', `${jo(nm(k), '과/와')} ${jo(nm(t), '이/가')} ${jo(TREATY[type].name, '을/를')} 맺었다.`, [k, t], 'sign');
 }
 function breakTreaty(S, k, t, type) {
   if (type === 'ally') { if (!allied(S, k, t)) return '동맹이 아니다'; delete S.ally[k][t]; delete S.ally[t][k]; relAdd(S, k, t, -30); }
   if (type === 'pass') { delete S.pass[k][t]; delete S.pass[t][k]; relAdd(S, k, t, -10); }
-  log(S, 'dip', `${jo(nm(k), '이/가')} ${jo(nm(t), '과/와')}의 ${jo(TREATY[type].name, '을/를')} 깼다.`, [k, t]); return null;
+  log(S, 'dip', `${jo(nm(k), '이/가')} ${jo(nm(t), '과/와')}의 ${jo(TREATY[type].name, '을/를')} 깼다.`, [k, t], 'break'); return null;
 }
 function aiAcceptsPeace(S, t, k) {
   const lost = S.nations[t].lostAt[k] || 0, gained = S.nations[k].lostAt[t] || 0, dur = S.turn - S.war[t][k];
@@ -348,7 +348,7 @@ function aiAcceptsPeace(S, t, k) {
 }
 function proposePeace(S, k, t) {
   if (!atWar(S, k, t)) return '전쟁 중이 아니다';
-  if (t === S.player) { S.pending.push({ type: 'peace', from: k }); return null; }
+  if (t === S.player) { if (S.pending.some(p => p.type === 'peace' && p.from === k)) return null; S.pending.push({ type: 'peace', from: k }); log(S, 'dip', `${jo(nm(k), '이/가')} 강화를 제안해 왔다.`, [k, t], 'offerPeace'); return null; }
   if (!aiAcceptsPeace(S, t, k)) { log(S, 'dip', `${jo(nm(t), '이/가')} 강화를 거절했다.`, [k, t]); return 'refused'; }
   makePeace(S, k, t); return null;
 }
@@ -356,7 +356,7 @@ function makePeace(S, k, t) {
   delete S.war[k][t]; delete S.war[t][k]; S.truce[k][t] = S.truce[t][k] = S.turn + 10;
   S.regions.forEach((r, i) => { if (r.siege && ((r.siege.n === k && r.owner === t) || (r.siege.n === t && r.owner === k))) r.siege = null;
     for (const x of [k, t]) if (r.u[x] && r.owner !== x && (r.owner === k || r.owner === t) && !allied(S, x, r.owner)) retreat(S, x, i); });
-  log(S, 'dip', `${jo(nm(k), '과/와')} ${jo(nm(t), '이/가')} 강화했다.`, [k, t]);
+  log(S, 'dip', `${jo(nm(k), '과/와')} ${jo(nm(t), '이/가')} 강화했다.`, [k, t], 'peace');
 }
 function answer(S, p, yes) {
   const me = S.player;

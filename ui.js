@@ -15,7 +15,7 @@ async function boot() {
   D = await (await fetch('data.json')).json(); R.setData(D);
   W = D.W; H = D.H; D.regions.forEach((r, i) => idIdx[r.id] = i);
   const [base, label] = await Promise.all([img('base.jpg'), img('label.png')]);
-  for (const k in D.nations) { flags[k] = new Image(); flags[k].src = `flag-${k}.png`; }
+  for (const k in D.nations) { flags[k] = new Image(); flags[k].src = `mini-${k}.png`; flags[k].onload = () => S && draw(); }
   const c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d', { willReadFrequently: true });
   x.drawImage(label, 0, 0); const L = x.getImageData(0, 0, W, H).data;
   regArr = new Uint8Array(W * H); seaArr = new Uint8Array(W * H);
@@ -58,16 +58,20 @@ function clampView() {
   const min = Math.max(vw / W, vh / H) * 0.98; view.s = Math.max(min * 0.75, Math.min(3, view.s));
   const mw = W * view.s, mh = H * view.s;
   view.x = mw <= vw ? (vw - mw) / 2 : Math.min(0, Math.max(vw - mw, view.x));
-  view.y = mh <= vh ? (vh - mh) / 2 : Math.min(60, Math.max(vh - mh - 90, view.y));
+  const tb = ($('top').offsetHeight || 60) + 4; view.y = mh <= vh - tb ? tb + (vh - tb - mh) / 2 : Math.min(tb, Math.max(vh - mh - 90, view.y));
 }
 function capPos(k) { const n = S.nations[k], d = D.nations[k]; return n.cap === n.capOrig ? [d.cx, d.cy] : [D.regions[n.cap].x, D.regions[n.cap].y]; }
 function star(x, y, r) { ctx.beginPath(); for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? r * 0.42 : r; ctx.lineTo(x + rr * Math.cos(a), y + rr * Math.sin(a)); } ctx.closePath(); ctx.fillStyle = '#f4f0e4'; ctx.fill(); ctx.lineWidth = 1.6; ctx.strokeStyle = '#141210'; ctx.stroke(); }
 function badge(x, y, text, color, k) {
-  ctx.font = 'bold 13px -apple-system,sans-serif'; const w = ctx.measureText(text).width + 10;
-  ctx.fillStyle = `rgb(${color})`; ctx.strokeStyle = k === S.player ? '#ffe9a0' : '#111'; ctx.lineWidth = k === S.player ? 2.2 : 1.2;
-  roundRect(x - w / 2, y - 9, w, 18, 6); ctx.fill(); ctx.stroke();
+  ctx.font = 'bold 13px -apple-system,sans-serif'; const tw = ctx.measureText(text).width, fw = 21, fh = 14, w = fw + tw + 13;
+  const mine = k === S.player;
+  ctx.fillStyle = `rgb(${color})`; ctx.strokeStyle = mine ? '#ffe9a0' : '#111'; ctx.lineWidth = mine ? 2.2 : 1.2;
+  roundRect(x - w / 2, y - 10, w, 20, 6); ctx.fill(); ctx.stroke();
+  const fx = x - w / 2 + 3, fl = flags[k];
+  if (fl && fl.complete && fl.naturalWidth) { ctx.drawImage(fl, fx, y - fh / 2, fw, fh); } else { ctx.fillStyle = '#0005'; ctx.fillRect(fx, y - fh / 2, fw, fh); }
+  ctx.lineWidth = 1; ctx.strokeStyle = '#000'; ctx.strokeRect(fx, y - fh / 2, fw, fh);
   const c = color.split(',').map(Number), light = c[0] * 0.3 + c[1] * 0.59 + c[2] * 0.11 > 150;
-  ctx.fillStyle = light ? '#111' : '#fff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(text, x, y + 0.5);
+  ctx.fillStyle = light ? '#111' : '#fff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(text, fx + fw + 4 + tw / 2, y + 0.5);
 }
 function roundRect(x, y, w, h, r) { ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath(); }
 function draw() {
@@ -84,21 +88,61 @@ function draw() {
   S.regions.forEach((r, i) => {
     const list = Object.keys(r.u).filter(n => R.uCount(r.u[n])); if (!list.length) return;
     const d = D.regions[i];
-    list.forEach((n, j) => { ctx.save(); ctx.translate(d.x, d.y + (14 + j * 20) * k); ctx.scale(k, k); badge(0, 0, '⚔' + R.uCount(r.u[n]), D.nations[n].color.join(','), n); ctx.restore(); });
+    list.forEach((n, j) => { ctx.save(); ctx.translate(d.x, d.y + (15 + j * 22) * k); ctx.scale(k, k); badge(0, 0, '⚔' + R.uCount(r.u[n]), D.nations[n].color.join(','), n); ctx.restore(); });
     if (r.siege) { ctx.save(); ctx.translate(d.x + 22 * k, d.y - 6 * k); ctx.scale(k, k); ctx.font = '15px sans-serif'; ctx.fillText('🔥', 0, 0); ctx.restore(); }
   });
   S.seas.forEach((z, i) => {
     const list = Object.keys(z.f); const d = D.seas[i];
-    list.forEach((n, j) => { const f = z.f[n]; ctx.save(); ctx.translate(d.x, d.y + j * 20 * k); ctx.scale(k, k); badge(0, 0, '⛵' + f.ship + (f.inf + f.cav ? '+' + (f.inf + f.cav) : ''), D.nations[n].color.join(','), n); ctx.restore(); });
+    list.forEach((n, j) => { const f = z.f[n]; ctx.save(); ctx.translate(d.x, d.y + j * 22 * k); ctx.scale(k, k); badge(0, 0, '⛵' + f.ship + (f.inf + f.cav ? '+' + (f.inf + f.cav) : ''), D.nations[n].color.join(','), n); ctx.restore(); });
   });
   ctx.restore();
 }
 
 // ---------- 화면 위 정보
 function topBar() {
-  const n = S.nations[S.player], inc = R.incomeOf(S, S.player);
+  const me = S.player, n = S.nations[me], inc = R.incomeOf(S, me);
   const net = inc.gold - inc.upkeep;
-  $('res').innerHTML = `<b>${R.nm(S.player)}</b> · ${R.dateOf(S.turn)}<br>금 <b>${n.gold}</b> <span style="color:${net >= 0 ? '#8fcf7a' : '#e06a5a'}">(${net >= 0 ? '+' : ''}${net})</span> · 철 <b>${n.iron}</b> (+${inc.iron}) · 지역 ${R.owned(S, S.player).length}`;
+  const f = $('myFlag'); if (f.dataset.k !== me) { f.src = `flag-${me}.png`; f.dataset.k = me; }
+  $('res').innerHTML = `<div class="nm">${R.nm(me)}<span class="dt">${R.dateOf(S.turn)}</span></div><div class="rs"><span><em>금</em>${n.gold} <b style="color:${net >= 0 ? '#8fcf7a' : '#e06a5a'};font-weight:600">${net >= 0 ? '+' : ''}${net}</b></span><span><em>철</em>${n.iron} <b style="color:#8fcf7a;font-weight:600">+${inc.iron}</b></span><span><em>땅</em>${R.owned(S, me).length}</span></div>`;
+  badges();
+}
+// ---------- 받은 외교 (AI가 나에게 한 행동)
+const ACT = {
+  gift: ['선물', '관계 +10', '#5fae5a'], insult: ['모욕', '관계 −10', '#d98a3a'], threat: ['위협', '관계 −20', '#d9623a'],
+  war: ['선전포고', '전쟁', '#c8402f'], surprise: ['기습 선전포고', '전쟁', '#c8402f'], join: ['참전', '전쟁', '#c8402f'], pillage: ['해안 약탈', '관계 −10', '#c8402f'],
+  break: ['조약 파기', '', '#d98a3a'], refuse: ['참전 거절', '', '#d98a3a'], sign: ['조약 체결', '관계 +5', '#5fae5a'], peace: ['강화', '전쟁 끝', '#5fae5a'],
+  offer: ['조약 제안', '답을 기다림', '#4f8fc8'], offerPeace: ['강화 제안', '답을 기다림', '#4f8fc8'], call: ['참전 요청', '답을 기다림', '#4f8fc8'] };
+function ui() { if (!S.ui) S.ui = { dip: 0, log: 0 }; return S.ui; }
+function toMe(l) { const P = S.player; return l.act && l.who && l.who[0] !== P && l.who[1] === P && ACT[l.act]; }
+function mine(l) { return !l.who || l.who.includes(S.player); }
+function badges() {
+  const u = ui(), a = S.log.filter(l => toMe(l) && (l.id || 0) > u.dip).length, b = S.log.filter(l => mine(l) && l.kind !== 'info' && (l.id || 0) > u.log).length;
+  const x = $('nDip'), y = $('nLog'); x.textContent = a > 99 ? '99+' : a; x.style.display = a ? 'block' : 'none'; y.textContent = b > 99 ? '99+' : b; y.style.display = b ? 'block' : 'none';
+}
+function lastId() { return S.log.length ? (S.log[S.log.length - 1].id || 0) : 0; }
+function ibRow(l, isNew) { const a = ACT[l.act], k = l.who[0]; return `<div class="ib${isNew ? ' new' : ''}" data-n="${k}"><img src="mini-${k}.png" alt=""><div class="tx">${l.text}<small>${R.dateOf(l.t)}${a[1] ? ' · ' + a[1] : ''}</small></div><span class="act" style="background:${a[2]}33;color:${a[2]};border:1px solid ${a[2]}">${a[0]}</span></div>`; }
+function toasts(list) {
+  const box = $('toasts'); box.innerHTML = '';
+  const show = list.filter(l => !/^(offer|offerPeace|call)$/.test(l.act));
+  if (show.length) { clearTimeout(hintT); $('hint').style.display = 'none'; }
+  show.slice(0, 4).forEach((l, j) => {
+    const a = ACT[l.act], k = l.who[0], el = document.createElement('div'); el.className = 'toast'; el.style.borderLeftColor = a[2];
+    el.innerHTML = `<img src="mini-${k}.png" alt=""><div class="tx">${l.text}<small>${a[1] || a[0]}</small></div><span class="eff" style="color:${a[2]}">${a[0]}</span>`;
+    el.onclick = () => { el.remove(); nationSheet(k); };
+    box.appendChild(el); setTimeout(() => { el.classList.add('out'); setTimeout(() => el.remove(), 450); }, 5200 + j * 700);
+  });
+  if (show.length > 4) { const el = document.createElement('div'); el.className = 'toast'; el.innerHTML = `<div class="tx">그 밖에 ${show.length - 4}건 — 외교에서 보기</div>`; el.onclick = () => { box.innerHTML = ''; dipSheet(); }; box.appendChild(el); setTimeout(() => el.remove(), 7000); }
+}
+function mySheet() {
+  const me = S.player, n = S.nations[me], inc = R.incomeOf(S, me);
+  const others = Object.keys(S.nations).filter(k => k !== me && S.nations[k].alive);
+  const list = (f, t) => { const a = others.filter(f); return a.length ? `<div class="lbl">${t}</div><div class="row">${a.map(k => `<button data-n="${k}" style="display:flex;gap:6px;align-items:center"><img src="mini-${k}.png" style="width:24px;height:16px;border:1px solid #000">${R.nm(k)}</button>`).join('')}</div>` : ''; };
+  let h = `<h2 style="display:flex;gap:10px;align-items:center"><img src="flag-${me}.png" style="width:60px;border:1px solid #000">${R.nm(me)}</h2>`;
+  h += `<div class="sub">${n.pers} · 지역 ${R.owned(S, me).length} · 군대 ${R.armySize(S, me)} · 국력 ${R.power(S, me)}</div>`;
+  h += `<div>금 <b>${n.gold}</b> (수입 ${inc.gold}, 유지비 ${inc.upkeep}) · 철 <b>${n.iron}</b> (+${inc.iron})</div>`;
+  h += list(k => R.atWar(S, me, k), '전쟁 중') + list(k => R.allied(S, me, k), '동맹') + list(k => S.nap[me][k] > S.turn, '불가침') + list(k => S.pass[me][k], '통행권');
+  h += `<div class="row" style="margin-top:12px"><button data-x="1">닫기</button></div>`;
+  sheetOpen(h); sheetHandler = b => { if (b.dataset.x) return sheetClose(); if (b.dataset.n) nationSheet(b.dataset.n); };
 }
 function hint(t, ms) { const h = $('hint'); h.textContent = t; h.style.display = 'block'; clearTimeout(hintT); if (ms !== 0) hintT = setTimeout(() => h.style.display = 'none', ms || 2400); }
 function refresh() { recompose(); topBar(); draw(); if (sel) (sel.sea ? seaCard : regionCard)(sel.i); }
@@ -210,13 +254,14 @@ function tap(sx, sy) {
     if (m.kind === 'pillage') { const e = R.pillage(S, me, m.from, h.i); if (e) hint(e); else afterAction(); return seaCard(m.from); }
   }
   if (!h) return hideCard();
+  if (sel && sel.i === h.i && !!sel.sea === !!h.sea) return hideCard();
   (h.sea ? seaCard : regionCard)(h.i);
 }
 function afterAction() { save(); recompose(); topBar(); draw(); const last = S.log[S.log.length - 1]; if (last && last.t === S.turn && last.kind === 'war') hint(last.text, 3500); }
 
 // ---------- 시트
 let sheetHandler = null;
-function sheetOpen(h) { $('sheetIn').innerHTML = h; $('sheet').style.display = 'flex'; }
+function sheetOpen(h) { $('toasts').innerHTML = ''; $('sheetIn').innerHTML = h; $('sheet').style.display = 'flex'; }
 function sheetClose() { $('sheet').style.display = 'none'; sheetHandler = null; }
 $('sheet').addEventListener('click', e => { if (e.target.id === 'sheet') return sheetClose(); const b = e.target.closest('button,[data-n]'); if (b && sheetHandler) sheetHandler(b); });
 function status(k) {
@@ -232,9 +277,17 @@ function dipSheet() {
   const me = S.player;
   const list = Object.keys(S.nations).filter(k => k !== me && S.nations[k].alive).sort((a, b) => S.rel[me][b] - S.rel[me][a]);
   let h = `<h2>외교</h2>`;
+  const seen = ui().dip, inbox = S.log.filter(toMe).slice(-30).reverse();
+  if (inbox.length) h += `<div class="lbl" style="margin-top:0">우리에게 온 외교</div>` + inbox.slice(0, 6).map(l => ibRow(l, (l.id || 0) > seen)).join('') + (inbox.length > 6 ? `<div class="row"><button data-all="1">받은 외교 모두 보기 (${inbox.length})</button></div>` : '') + `<div class="lbl">나라 목록</div>`;
+  ui().dip = lastId(); badges(); save();
   h += list.map(k => `<div class="nl" data-n="${k}">${flagImg(k)}<div class="nm">${R.nm(k)} ${status(k)}<small>${S.nations[k].pers} · 지역 ${R.owned(S, k).length} · 국력 ${R.power(S, k)}</small></div><div class="rel" style="color:${relColor(S.rel[me][k])}">${S.rel[me][k] > 0 ? '+' : ''}${S.rel[me][k]}</div></div>`).join('');
   h += `<div class="row" style="margin-top:12px"><button data-x="1">닫기</button></div>`;
-  sheetOpen(h); sheetHandler = b => { if (b.dataset.x) return sheetClose(); if (b.dataset.n) nationSheet(b.dataset.n); };
+  sheetOpen(h); sheetHandler = b => { if (b.dataset.x) return sheetClose(); if (b.dataset.all) return inboxSheet(); if (b.dataset.n) nationSheet(b.dataset.n); };
+}
+function inboxSheet() {
+  const inbox = S.log.filter(toMe).reverse();
+  sheetOpen(`<h2>받은 외교</h2>${inbox.map(l => ibRow(l, false)).join('')}<div class="row" style="margin-top:12px"><button data-b="1">외교로</button><button data-x="1">닫기</button></div>`);
+  sheetHandler = b => { if (b.dataset.x) return sheetClose(); if (b.dataset.b) return dipSheet(); if (b.dataset.n) nationSheet(b.dataset.n); };
 }
 function nationSheet(k) {
   const me = S.player, rel = S.rel[me][k], war = R.atWar(S, me, k);
@@ -250,6 +303,8 @@ function nationSheet(k) {
     if (!R.allied(S, me, k)) h += `<button data-a="ally" ${rel < 70 ? 'disabled' : ''}>동맹 제안 (70+)</button>`; else h += `<button data-a="unally">동맹 깨기</button>`;
     if (!R.allied(S, me, k)) h += `<button class="warn" data-a="war">${rel < -50 ? '선전포고 (정당한 전쟁)' : '기습 선전포고 (모든 나라 −30)'}</button>`;
   } else h += `<button class="main" data-a="peace">강화 제안</button>`;
+  const hist = S.log.filter(l => l.act && l.who && l.who.includes(me) && l.who.includes(k)).slice(-5).reverse();
+  if (hist.length) h += `</div><div class="lbl">최근 주고받은 외교</div>` + hist.map(l => `<div style="font-size:13px;padding:4px 0;border-bottom:1px solid #333"><span style="color:var(--dim)">${R.dateOf(l.t)}</span> ${l.text}</div>`).join('') + `<div>`;
   h += `</div><div class="row"><button data-a="back">목록으로</button><button data-x="1">닫기</button></div>`;
   sheetOpen(h);
   sheetHandler = b => {
@@ -270,6 +325,7 @@ function nationSheet(k) {
 function logSheet(onlyMine) {
   const me = S.player;
   const items = S.log.filter(l => !onlyMine || !l.who || l.who.includes(me)).slice(-120).reverse();
+  ui().log = lastId(); badges(); save();
   let h = `<h2>소식</h2><div class="row"><button data-f="1">${onlyMine ? '모든 소식 보기' : '우리 나라 소식만'}</button><button data-x="1">닫기</button></div><div class="log">`;
   let last = null;
   for (const l of items) { if (l.t !== last) { h += `<div style="color:#e2c77e;font-weight:700;border:0;padding-top:10px">${R.dateOf(l.t)}</div>`; last = l.t; } h += `<div class="${l.kind}">${l.text}</div>`; }
@@ -305,7 +361,8 @@ function pendingSheet() {
   if (p.type === 'peace') q = `${R.jo(R.nm(p.from), '이/가')} <b>강화</b>를 제안했다.`;
   if (p.type === 'call') q = `동맹 ${R.jo(R.nm(p.from), '이/가')} ${R.jo(R.nm(p.against), '과/와')}의 전쟁에 <b>참전</b>을 요청했다. 거절하면 관계도 −40.`;
   if (p.type === 'invade') q = `버나드와 시타가 손을 잡고 대륙을 침공하자고 한다. <b>대륙 침공</b>에 나설까?`;
-  sheetOpen(`<h2>외교 소식</h2><div style="font-size:16px;line-height:1.6">${q}</div><div class="row" style="margin-top:14px"><button class="main" data-y="1">수락</button><button data-n2="1">거절</button></div>`);
+  const fk = p.from || (S.player === 'sita' ? 'bern' : 'sita');
+  sheetOpen(`<h2 style="display:flex;gap:10px;align-items:center"><img src="flag-${fk}.png" style="width:54px;border:1px solid #000">외교 제안</h2><div style="font-size:16px;line-height:1.6">${q}</div><div class="row" style="margin-top:14px"><button class="main" data-y="1">수락</button><button data-n2="1">거절</button></div>`);
   sheetHandler = b => { if (!b.dataset.y && !b.dataset.n2) return; S.pending.shift(); R.answer(S, p, !!b.dataset.y); save(); sheetClose(); refresh(); if (!pendingSheet()) checkOver(); };
   return true;
 }
@@ -326,13 +383,15 @@ $('bEnd').onclick = () => {
     save(); refresh();
     $('bEnd').disabled = false; $('bEnd').textContent = '이번 달 마치기';
     const news = S.log.slice(before).filter(l => !l.who || l.who.includes(S.player));
-    hint(`${R.dateOf(S.turn)} — 소식 ${news.length}건`, 2500);
+    toasts(S.log.slice(before).filter(toMe));
+    if (!$('toasts').children.length) hint(`${R.dateOf(S.turn)} — 소식 ${news.length}건`, 2500);
     if (!pendingSheet()) { if (S.over) checkOver(); else if (news.some(l => l.kind === 'war' && l.who && l.who.includes(S.player))) logSheet(true); }
   }, 30);
 };
 $('bDip').onclick = () => S && dipSheet();
 $('bLog').onclick = () => S && logSheet(true);
 $('bMenu').onclick = () => S && menuSheet();
+$('meBtn').onclick = () => S && mySheet();
 
 // ---------- 저장
 function save() { try { localStorage.setItem(SAVE, JSON.stringify(S)); } catch (e) { hint('저장 실패: 저장 공간이 부족합니다', 5000); } }
