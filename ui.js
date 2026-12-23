@@ -77,7 +77,7 @@ function relCol(v) {
   const e = t < 0 ? [212, 52, 40] : [60, 182, 78], a = Math.abs(t);
   return g.map((x, i) => Math.round(x + (e[i] - x) * a));
 }
-function canHave(i, b) { const d = D.regions[i]; if (b === 'castle') return Object.values(S.nations).some(n => n.alive && n.cap === i); return b === 'port' ? d.coastal : b === 'mine' ? d.terrain === 'mount' : b === 'farm' ? d.terrain === 'plain' : true; }
+function canHave(i, b) { const d = D.regions[i]; if (b === 'castle') return Object.values(S.nations).some(n => n.alive && n.cap === i); return b === 'port' ? d.coastal : b === 'mine' ? d.terrain === 'mount' : b === 'farm' ? d.terrain === 'plain' : b === 'lumber' ? d.terrain === 'forest' : true; }
 function regionColors() {
   if (mapMode === 'pol') return S.regions.map(r => D.nations[r.owner].color);
   if (mapMode === 'bld') return S.regions.map((r, i) => r.b.includes(bldType) ? BLDC.has : canHave(i, bldType) ? BLDC.no : BLDC.cant);
@@ -375,7 +375,7 @@ function inboxSheet() {
 let natTab = 'info';
 function flagChip(k) { return `<button class="fc" data-n="${k}"><img src="mini-${k}.png" alt="">${R.nm(k)}</button>`; }
 function natStats(k) {
-  const n = S.nations[k], inc = R.incomeOf(S, k), u = { inf: 0 }, f = { inf: 0, pir: 0 }, b = { castle: 0, farm: 0, port: 0, mine: 0 };
+  const n = S.nations[k], inc = R.incomeOf(S, k), u = { inf: 0 }, f = { inf: 0, pir: 0 }, b = { castle: 0, farm: 0, lumber: 0, port: 0, mine: 0 };
   S.regions.forEach(r => { const x = r.u[k]; if (x) u.inf += x.inf; if (r.owner === k) r.b.forEach(t => { if (t in b) b[t]++; }); });
   S.seas.forEach(z => { const x = z.f[k]; if (x) { f.inf += x.inf; f.pir += x.pir; } });
   const alive = Object.keys(S.nations).filter(x => S.nations[x].alive), rank = alive.sort((a, c) => R.power(S, c) - R.power(S, a)).indexOf(k) + 1;
@@ -478,7 +478,7 @@ function helpSheet() {
   sheetOpen(`<h2>규칙 요약</h2><div style="font-size:14px;line-height:1.6">
   · 한 턴은 한 달, 5년(60턴)이 지나면 점수로 끝난다. 대륙 절반을 차지하거나 다른 나라 수도 자리 5곳을 차지하면 바로 이긴다.<br>
   · 지역마다 한 달에 한 번 건물 짓기나 모집을 할 수 있다. 성은 수도에만 있다. 공장은 아직 없다(나중에 버나드 전용 건물로 나온다).<br>
-  · 수입: 지역 금 1(사막 0), 수도 +2, 항구 +1, 농장 +2(평지), 광산 +2(산맥). 군대·해적선마다 매달 금 1의 유지비.<br>
+  · 수입: 지역 금 1(사막 0), 수도 +2, 항구 +1, 농장 +2(평지), 벌목지 +2(숲), 광산 +2(산맥). 군대·해적선마다 매달 금 1의 유지비.<br>
   · 병과는 군대 하나뿐(금 2). 팔콘만 해적선(금 4, 항구에서)을 만든다. 해적선은 바다에서 싸우고 해안을 약탈하지만 상륙은 못 한다.<br>
   · 전투: 공격 군대 수 vs 방어 군대 수 ×1.5 (산맥 ×1.5, 숲 ×1.25, 성 ×2, 무작위 0~50%). 진 쪽은 절반을, 이긴 쪽은 4분의 1을 잃는다. 지키는 군대가 없으면 바로 점령된다.<br>
   · 외교: 관계도 −50 미만이면 정당한 전쟁, 그 위에서 선전포고하면 모든 나라와 −30. 모욕·위협은 같은 나라에 3개월에 한 번.<br>

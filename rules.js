@@ -1,9 +1,9 @@
 // 시드2 대륙 전략 — 규칙과 AI (브라우저와 Node 양쪽에서 씀)
 (function (root) {
 'use strict';
-const COST = { castle: { gold: 8 }, port: { gold: 6 }, mine: { gold: 5 }, farm: { gold: 4 }, inf: { gold: 2 }, pir: { gold: 4 } };
-const BNAME = { castle: '성', port: '항구', mine: '광산', farm: '농장' };
-const BLIST = ['castle', 'farm', 'port', 'mine'];
+const COST = { castle: { gold: 8 }, port: { gold: 6 }, mine: { gold: 5 }, farm: { gold: 4 }, lumber: { gold: 4 }, inf: { gold: 2 }, pir: { gold: 4 } };
+const BNAME = { castle: '성', port: '항구', mine: '광산', farm: '농장', lumber: '벌목지' };
+const BLIST = ['castle', 'farm', 'lumber', 'port', 'mine'];
 const UNAME = { inf: '군대', pir: '해적선' };
 const TNAME = { mount: '산맥', forest: '숲', plain: '평지', desert: '사막', snow: '설원' };
 const HOSTILE = '호전형';
@@ -90,7 +90,7 @@ function relAdd(S, a, b, v) { if (a === b) return; const x = Math.max(-100, Math
 function canEnter(S, k, ri) { const o = S.regions[ri].owner; return o === k || allied(S, k, o) || S.pass[k][o] || atWar(S, k, o); }
 function owned(S, k) { const a = []; S.regions.forEach((r, i) => { if (r.owner === k) a.push(i); }); return a; }
 function armySize(S, k) { let n = 0; S.regions.forEach(r => n += uCount(r.u[k])); S.seas.forEach(z => { n += fCount(z.f[k]); }); return n; }
-function regIncome(S, ri) { const r = S.regions[ri], t = D.regions[ri].terrain; if (r.pil) return 0; let g = t === 'desert' ? 0 : 1; if (S.nations[r.owner] && S.nations[r.owner].cap === ri) g += 2; for (const b of r.b) g += b === 'port' ? 1 : b === 'farm' ? 2 : b === 'mine' ? 2 : 0; return g; } // 수도 +2, 광산은 금 +2
+function regIncome(S, ri) { const r = S.regions[ri], t = D.regions[ri].terrain; if (r.pil) return 0; let g = t === 'desert' ? 0 : 1; if (S.nations[r.owner] && S.nations[r.owner].cap === ri) g += 2; for (const b of r.b) g += b === 'port' ? 1 : b === 'farm' ? 2 : b === 'mine' ? 2 : b === 'lumber' ? 2 : 0; return g; } // 수도 +2, 농장·광산·벌목지 금 +2
 function incomeOf(S, k) { let g = 0; S.regions.forEach((r, i) => { if (r.owner === k) g += regIncome(S, i); }); return { gold: g, upkeep: armySize(S, k) }; }
 function power(S, k) { return owned(S, k).length + armySize(S, k) + incomeOf(S, k).gold; }
 function neighbors(S, k) { const s = new Set(); S.regions.forEach((r, i) => { if (r.owner !== k) return; for (const j of D.regions[i].adj) { const o = S.regions[j].owner; if (o !== k) s.add(o); } }); return [...s]; }
@@ -134,6 +134,7 @@ function canBuild(S, k, ri, b) {
   if (b === 'port' && !dr.coastal) return '해안 지역에만 지을 수 있다';
   if (b === 'mine' && dr.terrain !== 'mount') return '산맥 지역에만 지을 수 있다';
   if (b === 'farm' && dr.terrain !== 'plain') return '평지 지역에만 지을 수 있다';
+  if (b === 'lumber' && dr.terrain !== 'forest') return '숲 지역에만 지을 수 있다';
   if (!BNAME[b]) return '없는 건물이다';
   if (b === 'castle' && ri !== n.cap) return '성은 수도에만 지을 수 있다';
   if (n.gold < COST[b].gold) return '금이 모자라다';
@@ -434,9 +435,9 @@ function bfsToward(S, k, from, goal) { // 내가 지날 수 있는 땅으로 goa
   return null;
 }
 const PRI = {
-  '방어형': ['castle','farm','port','mine'], '호전적 방어형': ['mine','port','castle','farm'], '균형형': ['farm','castle','mine','port'],
-  '교역형': ['farm','port','castle','mine'], '평화형': ['farm','castle','port','mine'], '중립형': ['castle','farm','mine','port'],
-  '약탈형': ['port','farm','castle','mine'], '호전형': ['port','mine','farm','castle'],
+  '방어형': ['castle','farm','lumber','port','mine'], '호전적 방어형': ['mine','port','castle','farm','lumber'], '균형형': ['farm','lumber','castle','mine','port'],
+  '교역형': ['farm','lumber','port','castle','mine'], '평화형': ['farm','lumber','castle','port','mine'], '중립형': ['castle','farm','lumber','mine','port'],
+  '약탈형': ['port','farm','lumber','castle','mine'], '호전형': ['port','mine','farm','lumber','castle'],
 };
 function aiTurn(S, k) {
   const n = S.nations[k]; if (!n.alive) return;
