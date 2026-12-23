@@ -1,9 +1,9 @@
 // 시드2 대륙 전략 — 규칙과 AI (브라우저와 Node 양쪽에서 씀)
 (function (root) {
 'use strict';
-const COST = { castle: { gold: 8 }, port: { gold: 6 }, mine: { gold: 5 }, farm: { gold: 4 }, lumber: { gold: 4 }, inf: { gold: 2 }, pir: { gold: 4 } };
-const BNAME = { castle: '성', port: '항구', mine: '광산', farm: '농장', lumber: '벌목지' };
-const BLIST = ['castle', 'farm', 'lumber', 'port', 'mine'];
+const COST = { castle: { gold: 8 }, port: { gold: 6 }, mine: { gold: 5 }, farm: { gold: 4 }, lumber: { gold: 4 }, trade: { gold: 4 }, magic: { gold: 6 }, inf: { gold: 2 }, pir: { gold: 4 } };
+const BNAME = { castle: '성', port: '항구', mine: '광산', farm: '농장', lumber: '벌목지', trade: '교역소', magic: '마법탑' };
+const BLIST = ['castle', 'farm', 'lumber', 'trade', 'magic', 'port', 'mine'];
 const UNAME = { inf: '군대', pir: '해적선' };
 const TNAME = { mount: '산맥', forest: '숲', plain: '평지', desert: '사막', snow: '설원' };
 const HOSTILE = '호전형';
@@ -11,21 +11,22 @@ const START = { big: { gold: 30, inf: 8 }, mid: { gold: 20, inf: 5 }, small: { g
 // 기획서의 수도 시작 건물 (사용자가 정한 해안/내륙 판정). 공장은 없앰(나중에 버나드 전용 건물로)
 const CAPB = {
   sita: ['castle','port'], zino: ['castle','farm'], bern: ['castle','port','farm'], seit: ['castle','farm'],
-  moiz: ['castle','port','farm'], ringo: ['castle','farm'], tant: ['castle','port','farm'], moher: ['castle','mine'],
+  moiz: ['castle','port','farm'], ringo: ['castle','farm'], tant: ['castle','farm'], moher: ['castle','mine'],
   saku: ['castle'], lido: ['castle','mine'], band: ['castle','port','farm'], haken: ['castle','farm'],
   porta: ['castle','mine'], raba: ['castle'], roco: ['castle','port','farm'], arsen: ['castle','port','farm'], falc: ['castle','port','farm'],
 };
-// 난이도: build = AI가 그달 건물을 지을 확률, army = AI가 원하는 군대 크기 배수, aiInc = AI 금 수입 배수
+// 난이도: build = AI가 그달 건물을 지을 확률, army = AI가 원하는 군대 크기 배수, aiInc = AI 타리온 수입 배수
 const DIFF = {
-  veasy: { name: '매우 쉬움', note: 'AI가 건물을 거의 안 짓고 군대만 만든다. 내 시작 금 +30.', build: 0.05, maxB: 1, army: 1.3, aiInc: 1, pGold: 30, aiGold: 0 },
-  easy: { name: '쉬움', note: 'AI가 건물을 덜 짓는다. 내 시작 금 +15.', build: 0.25, maxB: 1, army: 1.1, aiInc: 1, pGold: 15, aiGold: 0 },
+  veasy: { name: '매우 쉬움', note: 'AI가 건물을 거의 안 짓고 군대만 만든다. 내 시작 타리온 +30.', build: 0.05, maxB: 1, army: 1.3, aiInc: 1, pGold: 30, aiGold: 0 },
+  easy: { name: '쉬움', note: 'AI가 건물을 덜 짓는다. 내 시작 타리온 +15.', build: 0.25, maxB: 1, army: 1.1, aiInc: 1, pGold: 15, aiGold: 0 },
   normal: { name: '보통', note: '기본 규칙.', build: 1, army: 1, aiInc: 1, pGold: 0, aiGold: 0 },
-  hard: { name: '어려움', note: 'AI 금 수입 +25%, AI 시작 금 +10, AI 군대 더 많이.', build: 1, army: 1.2, aiInc: 1.25, pGold: 0, aiGold: 10 } };
+  hard: { name: '어려움', note: 'AI 타리온 수입 +25%, AI 시작 타리온 +10, AI 군대 더 많이.', build: 1, army: 1.2, aiInc: 1.25, pGold: 0, aiGold: 10 } };
 function dif(S) { return DIFF[S.diff] || DIFF.normal; }
 // 나라별 시작 보정 (시타·버나드는 36턴에 군비를 받으므로 약하게, 지노는 조금 강하게)
 const ADJ = { sita: { gold: -10, inf: -3 }, bern: { gold: -10, inf: -3 }, seit: { gold: -5, inf: -1 },
   zino: { gold: 30, inf: 7, extra: 4, farm: true } };
 const INVADE = { sita: [['moiz','ringo','tant'], ['roco','moher']], bern: [['band','lido','raba','falc'], ['seit','porta']] };
+const INV_BONUS = 5; // 36턴 침공 때 지역 하나당 보너스 군대
 const MAXT = 60, CAP_STACK = Infinity; // 한 지역 주둔 제한 없음
 
 let D = null;           // 지도 데이터 (data.json)
@@ -58,7 +59,7 @@ function newGame(player, seed, diff) {
     addU(S, n.cap, k, 'inf', st.inf + (aj.inf || 0));
     if (k === 'falc' && D.regions[n.cap].sea.length) addF(S, D.regions[n.cap].sea[0], k, { pir: 3 }); // 팔콘 고유: 해적선
   }
-  for (const k in D.bonus) { const bb = D.bonus[k]; if (bb.mine != null) S.regions[bb.mine].b.push('mine'); if (bb.port != null) S.regions[bb.port].b.push('port'); }
+  for (const k in D.bonus) { const bb = D.bonus[k]; for (const [t, ri] of [['mine', bb.mine], ['port', bb.port]]) if (ri != null && !S.regions[ri].b.includes(t)) S.regions[ri].b.push(t); }
   for (const k in ADJ) if (ADJ[k].extra && D.bonus[k] && D.bonus[k].port != null) addU(S, D.bonus[k].port, k, 'inf', ADJ[k].extra); // 지노: 보너스 항구에 수비대
   for (const k in ADJ) if (ADJ[k].farm && D.bonus[k] && D.bonus[k].port != null && !S.regions[D.bonus[k].port].b.includes('farm') && D.regions[D.bonus[k].port].terrain === 'plain') S.regions[D.bonus[k].port].b.push('farm'); // 지노: 지나 평야 농장
   resetReady(S); income(S); log(S, 'info', `${jo(nm(S.player), '으로/로')} 새 게임을 시작했다. 1년 1월.`);
@@ -90,17 +91,18 @@ function relAdd(S, a, b, v) { if (a === b) return; const x = Math.max(-100, Math
 function canEnter(S, k, ri) { const o = S.regions[ri].owner; return o === k || allied(S, k, o) || S.pass[k][o] || atWar(S, k, o); }
 function owned(S, k) { const a = []; S.regions.forEach((r, i) => { if (r.owner === k) a.push(i); }); return a; }
 function armySize(S, k) { let n = 0; S.regions.forEach(r => n += uCount(r.u[k])); S.seas.forEach(z => { n += fCount(z.f[k]); }); return n; }
-function regIncome(S, ri) { const r = S.regions[ri], t = D.regions[ri].terrain; if (r.pil) return 0; let g = t === 'desert' ? 0 : 1; if (S.nations[r.owner] && S.nations[r.owner].cap === ri) g += 2; for (const b of r.b) g += b === 'port' ? 1 : b === 'farm' ? 2 : b === 'mine' ? 2 : b === 'lumber' ? 2 : 0; return g; } // 수도 +2, 농장·광산·벌목지 금 +2
-function incomeOf(S, k) { let g = 0; S.regions.forEach((r, i) => { if (r.owner === k) g += regIncome(S, i); }); return { gold: g, upkeep: armySize(S, k) }; }
+function regIncome(S, ri) { const r = S.regions[ri], t = D.regions[ri].terrain; if (r.pil) return 0; let g = t === 'desert' ? 0 : 1; if (S.nations[r.owner] && S.nations[r.owner].cap === ri) g += 2; for (const b of r.b) if (b !== 'castle') g += 2; return g; } // 수도 +2, 성 말고 건물은 모두 타리온 +2
+function incomeOf(S, k) { let g = 0; S.regions.forEach((r, i) => { if (r.owner === k) g += regIncome(S, i); }); const a = armySize(S, k), fr = Math.min(a, (S.nations[k] && S.nations[k].free) || 0); return { gold: g, upkeep: a - fr, free: fr }; } // free: 유지비 없는 부대(침공 보너스)
 function power(S, k) { return owned(S, k).length + armySize(S, k) + incomeOf(S, k).gold; }
 function neighbors(S, k) { const s = new Set(); S.regions.forEach((r, i) => { if (r.owner !== k) return; for (const j of D.regions[i].adj) { const o = S.regions[j].owner; if (o !== k) s.add(o); } }); return [...s]; }
 function income(S) {
   for (const k in S.nations) {
     const n = S.nations[k]; if (!n.alive) continue;
+    if (n.free) n.free = Math.min(n.free, armySize(S, k)); // 부대가 줄면 유지비 없는 몫도 그만큼까지만
     const inc = incomeOf(S, k); n.gold += (k === S.player ? inc.gold : Math.round(inc.gold * dif(S).aiInc)) - inc.upkeep;
     let lost = 0;
     while (n.gold < 0) { if (!disband(S, k)) { n.gold = 0; break; } n.gold += 1; lost++; }
-    if (lost && k === S.player) log(S, 'bad', `금이 모자라 유닛 ${lost}개를 해산했다.`);
+    if (lost && k === S.player) log(S, 'bad', `타리온이 모자라 유닛 ${lost}개를 해산했다.`);
   }
   S.regions.forEach(r => r.pil = false);
 }
@@ -135,9 +137,11 @@ function canBuild(S, k, ri, b) {
   if (b === 'mine' && dr.terrain !== 'mount') return '산맥 지역에만 지을 수 있다';
   if (b === 'farm' && dr.terrain !== 'plain') return '평지 지역에만 지을 수 있다';
   if (b === 'lumber' && dr.terrain !== 'forest') return '숲 지역에만 지을 수 있다';
+  if (b === 'trade' && dr.terrain !== 'desert') return '사막 지역에만 지을 수 있다';
+  if (b === 'magic' && dr.terrain !== 'snow') return '설원 지역에만 지을 수 있다';
   if (!BNAME[b]) return '없는 건물이다';
   if (b === 'castle' && ri !== n.cap) return '성은 수도에만 지을 수 있다';
-  if (n.gold < COST[b].gold) return '금이 모자라다';
+  if (n.gold < COST[b].gold) return '타리온이 모자라다';
   return null;
 }
 function build(S, k, ri, b) { const e = canBuild(S, k, ri, b); if (e) return e; S.nations[k].gold -= COST[b].gold; S.regions[ri].b.push(b); S.regions[ri].act = true; if (k === S.player) log(S, 'good', `${rname(ri)}에 ${jo(BNAME[b], '을/를')} 지었다.`); return null; }
@@ -148,7 +152,7 @@ function canRecruit(S, k, ri, t, c) {
   if (r.act) return '이 지역은 이번 달에 이미 행동했다';
   if (t === 'pir' && k !== 'falc') return '해적선은 팔콘만 만든다';
   if (t === 'pir' && !r.b.includes('port')) return '항구가 있어야 한다';
-  if (n.gold < cost.gold * c) return '금이 모자라다';
+  if (n.gold < cost.gold * c) return '타리온이 모자라다';
   return null;
 }
 function recruit(S, k, ri, t, c) {
@@ -193,7 +197,7 @@ function arrive(S, k, ri, from) {
 }
 function battle(S, k, ri, foes, from) {
   const r = S.regions[ri], a = r.u[k];
-  const terr = terrainDef(ri) * (r.b.includes('castle') && foes.includes(r.owner) ? 2 : 1);
+  const terr = terrainDef(ri) * (foes.includes(r.owner) ? bldDef(r) : 1);
   const atk = a.inf * (1 + rnd(S) * 0.5);
   let dsum = 0; for (const f of foes) dsum += r.u[f].inf * 1.5;
   const def = dsum * terr * (1 + rnd(S) * 0.5);
@@ -344,9 +348,9 @@ function insult(S, k, t, hard) {
   log(S, 'dip', `${jo(nm(k), '이/가')} ${jo(nm(t), '을/를')} ${hard ? '위협했다' : '모욕했다'}.`, [k, t], hard ? 'threat' : 'insult'); return null;
 }
 function gift(S, k, t) {
-  const n = S.nations[k]; if (n.gold < 10) return '금 10이 필요하다'; if (n.gift === S.turn) return '선물은 한 달에 한 번';
+  const n = S.nations[k]; if (n.gold < 10) return '타리온 10이 필요하다'; if (n.gift === S.turn) return '선물은 한 달에 한 번';
   n.gold -= 10; n.gift = S.turn; S.nations[t].gold += 10; relAdd(S, k, t, 10);
-  log(S, 'dip', `${jo(nm(k), '이/가')} ${nm(t)}에게 금 10을 선물했다.`, [k, t], 'gift'); return null;
+  log(S, 'dip', `${jo(nm(k), '이/가')} ${nm(t)}에게 타리온 10을 선물했다.`, [k, t], 'gift'); return null;
 }
 function declare(S, k, t, scripted) {
   if (atWar(S, k, t)) return '이미 전쟁 중이다';
@@ -435,9 +439,9 @@ function bfsToward(S, k, from, goal) { // 내가 지날 수 있는 땅으로 goa
   return null;
 }
 const PRI = {
-  '방어형': ['castle','farm','lumber','port','mine'], '호전적 방어형': ['mine','port','castle','farm','lumber'], '균형형': ['farm','lumber','castle','mine','port'],
-  '교역형': ['farm','lumber','port','castle','mine'], '평화형': ['farm','lumber','castle','port','mine'], '중립형': ['castle','farm','lumber','mine','port'],
-  '약탈형': ['port','farm','lumber','castle','mine'], '호전형': ['port','mine','farm','lumber','castle'],
+  '방어형': ['castle','farm','lumber','trade','magic','port','mine'], '호전적 방어형': ['mine','port','castle','farm','lumber','trade','magic'], '균형형': ['farm','lumber','trade','magic','castle','mine','port'],
+  '교역형': ['farm','lumber','trade','magic','port','castle','mine'], '평화형': ['farm','lumber','trade','magic','castle','port','mine'], '중립형': ['castle','farm','lumber','trade','magic','mine','port'],
+  '약탈형': ['port','farm','lumber','trade','magic','castle','mine'], '호전형': ['port','mine','farm','lumber','trade','magic','castle'],
 };
 function aiTurn(S, k) {
   const n = S.nations[k]; if (!n.alive) return;
@@ -483,7 +487,7 @@ function aiTurn(S, k) {
   // 3) 모집
   const enemiesNear = frontier(S, k);
   const want = Math.max(3, Math.round((mine.length * (wars.length ? 2 : 0.8) + (buildup ? mine.length * 1.5 : 0)) * dif(S).army));
-  let have = armySize(S, k), guard = 0;
+  let have = armySize(S, k) - Math.min(armySize(S, k), n.free || 0), guard = 0; // 유지비 없는 보너스 부대는 빼고 센다
   while (have < want && guard++ < 12) {
     const atFront = enemiesNear.length ? enemiesNear : [n.cap];
     const i = atFront[Math.floor(rnd(S) * atFront.length)];
@@ -507,7 +511,8 @@ function tryRecruit(S, k, i, inc) {
   return false;
 }
 function strengthAt(S, k, ri) { const u = S.regions[ri].u[k]; return u ? u.inf : 0; }
-function defenseAt(S, k, ri) { let d = 0; for (const x of enemiesIn(S, k, ri)) d += S.regions[ri].u[x].inf * 1.5; const r = S.regions[ri]; return d * terrainDef(ri) * (r.b.includes('castle') ? 2 : 1); }
+function defenseAt(S, k, ri) { let d = 0; for (const x of enemiesIn(S, k, ri)) d += S.regions[ri].u[x].inf * 1.5; const r = S.regions[ri]; return d * terrainDef(ri) * bldDef(r); }
+function bldDef(r) { return r.b.includes('castle') ? 2 : 1; } // 성 ×2
 // 땅으로 적에게 닿을 수 있는가 (없으면 항구에서 바다로 나간다)
 function landReach(S, k, enemy) {
   const seen = new Set(owned(S, k)), q = [...seen];
@@ -635,8 +640,8 @@ function endRound(S) {
   } }
   // 사건
   for (const k in S.nations) { if (!S.nations[k].alive) continue; const x = rnd(S);
-    if (x < 0.02) { S.nations[k].gold += 5; log(S, 'event', `${nm(k)}에 풍작이 들었다 (금 +5).`, [k]); }
-    else if (x < 0.04) { S.nations[k].gold = Math.max(0, S.nations[k].gold - 5); log(S, 'event', `${nm(k)}에 흉작이 들었다 (금 −5).`, [k]); } }
+    if (x < 0.02) { S.nations[k].gold += 5; log(S, 'event', `${nm(k)}에 풍작이 들었다 (타리온 +5).`, [k]); }
+    else if (x < 0.04) { S.nations[k].gold = Math.max(0, S.nations[k].gold - 5); log(S, 'event', `${nm(k)}에 흉작이 들었다 (타리온 −5).`, [k]); } }
   S.regions.forEach((r, i) => { if (S.turn - r.took < 6 && r.orig !== r.owner && S.nations[r.orig].alive && atWar(S, r.orig, r.owner) && rnd(S) < 0.05) {
     addU(S, i, r.orig, 'inf', 2); log(S, 'event', `${rname(i)}에서 ${jo(nm(r.orig), '을/를')} 따르는 반란이 일어났다.`, [r.orig, r.owner]);
     const occ = r.u[r.owner]; if (!occ || !uCount(occ)) capture(S, r.orig, i); } });
@@ -664,9 +669,15 @@ function scripted(S) {
         // 군항: 항구가 2곳보다 적으면 해안 지역에 항구를 더 준다
         const coast = mine.filter(i => D.regions[i].coastal);
         for (const i of coast) { if (mine.filter(j => S.regions[j].b.includes('port')).length >= 2) break; if (!S.regions[i].b.includes('port')) S.regions[i].b.push('port'); }
-        let add = mine.length * 2 + (k === 'sita' ? 6 : 0);
+        // 침공 보너스 군대: 지역 수 ×5 (시타 +10). 시타는 항구에, 버나드는 첫 목표와 맞닿은 국경에 둔다
+        const add = mine.length * INV_BONUS + (k === 'sita' ? 10 : 0);
         const ports = mine.filter(i => S.regions[i].b.includes('port'));
-        for (const i of (ports.length ? ports : mine)) { const c = Math.ceil(add / Math.max(1, ports.length || mine.length)); addU(S, i, k, 'inf', c); }
+        const tgt = new Set(INVADE[k][0]);
+        const border = mine.filter(i => D.regions[i].adj.some(j => tgt.has(S.regions[j].owner)));
+        const spots = k === 'bern' && border.length ? border : ports.length ? ports : mine;
+        spots.forEach((i, j) => addU(S, i, k, 'inf', Math.floor(add / spots.length) + (j < add % spots.length ? 1 : 0)));
+        n.free = (n.free || 0) + add; // 보너스 부대는 유지비 없음
+        log(S, 'event', `${jo(nm(k), '이/가')} 3년 동안 모은 군대 ${add}부대를 드러냈다 (유지비 없음).`, [k]);
       }
     }
   }
@@ -694,11 +705,17 @@ function checkEnd(S) {
 function migrate(S) {
   if (!S.diff) S.diff = 'normal';
   if (S.nations.tant && S.nations.tant.pers === '교역형') S.nations.tant.pers = '중립형';
-  S.regions.forEach(r => { r.siege = null; r.b = r.b.filter(b => BNAME[b]);
+  S.regions.forEach(r => { r.siege = null; r.b = [...new Set(r.b.filter(b => BNAME[b]))];
     for (const k in r.u) { const u = r.u[k]; u.inf += (u.cav || 0) + (u.sie || 0); u.cav = 0; u.sie = 0; }
     for (const k in r.ready) { const d = r.ready[k]; d.inf += (d.cav || 0) + (d.cav1 || 0) + (d.sie || 0); d.cav = d.cav1 = d.sie = 0; } });
   S.seas.forEach(z => { for (const k in z.f) { const f = z.f[k]; if (f.ship != null) { const inf = (f.inf || 0) + (f.cav || 0); z.f[k] = { inf, pir: k === 'falc' ? f.ship : 0, mv: f.mv || 0, pil: !!f.pil }; } if (fCount(z.f[k]) <= 0) delete z.f[k]; } });
   for (const k in S.nations) S.nations[k].iron = 0;
+  const tn = S.nations.tant, nc = D.nations.tant.cap;
+  if (tn && tn.capOrig !== nc) {
+    const oc = tn.capOrig; tn.capOrig = nc;
+    if (tn.cap === oc && S.regions[nc].owner === 'tant') { tn.cap = nc; S.regions[oc].b = S.regions[oc].b.filter(b => b !== 'castle'); for (const b of CAPB.tant) if (!S.regions[nc].b.includes(b)) S.regions[nc].b.push(b); }
+    if (!S.regions[oc].b.includes('port') && S.regions[oc].owner === 'tant') S.regions[oc].b.push('port');
+  }
   S.v = 2;
   const caps = new Set(); for (const k in S.nations) { caps.add(S.nations[k].cap); caps.add(S.nations[k].capOrig); }
   S.regions.forEach((r, i) => { if (!caps.has(i)) r.b = r.b.filter(b => b !== 'castle'); });

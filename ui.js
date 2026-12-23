@@ -77,7 +77,7 @@ function relCol(v) {
   const e = t < 0 ? [212, 52, 40] : [60, 182, 78], a = Math.abs(t);
   return g.map((x, i) => Math.round(x + (e[i] - x) * a));
 }
-function canHave(i, b) { const d = D.regions[i]; if (b === 'castle') return Object.values(S.nations).some(n => n.alive && n.cap === i); return b === 'port' ? d.coastal : b === 'mine' ? d.terrain === 'mount' : b === 'farm' ? d.terrain === 'plain' : b === 'lumber' ? d.terrain === 'forest' : true; }
+function canHave(i, b) { const d = D.regions[i]; if (b === 'castle') return Object.values(S.nations).some(n => n.alive && n.cap === i); return b === 'port' ? d.coastal : b === 'mine' ? d.terrain === 'mount' : b === 'farm' ? d.terrain === 'plain' : b === 'lumber' ? d.terrain === 'forest' : b === 'trade' ? d.terrain === 'desert' : b === 'magic' ? d.terrain === 'snow' : true; }
 function regionColors() {
   if (mapMode === 'pol') return S.regions.map(r => D.nations[r.owner].color);
   if (mapMode === 'bld') return S.regions.map((r, i) => r.b.includes(bldType) ? BLDC.has : canHave(i, bldType) ? BLDC.no : BLDC.cant);
@@ -166,7 +166,7 @@ function topBar() {
   const me = S.player, n = S.nations[me], inc = R.incomeOf(S, me);
   const net = inc.gold - inc.upkeep;
   const f = $('myFlag'); if (f.dataset.k !== me) { f.src = `flag-${me}.png`; f.dataset.k = me; }
-  $('res').innerHTML = `<div class="nm">${R.nm(me)}<span class="dt">${R.dateOf(S.turn)}${S.endless ? ' · 계속 중' : ''}</span></div><div class="rs"><span><em>금</em>${n.gold} <b style="color:${net >= 0 ? '#8fcf7a' : '#e06a5a'};font-weight:600">${net >= 0 ? '+' : ''}${net}</b></span><span><em>군대</em>${R.armySize(S, me)}</span><span><em>땅</em>${R.owned(S, me).length}</span></div>`;
+  $('res').innerHTML = `<div class="nm">${R.nm(me)}<span class="dt">${R.dateOf(S.turn)}${S.endless ? ' · 계속 중' : ''}</span></div><div class="rs"><span><em>타리온</em>${n.gold} <b style="color:${net >= 0 ? '#8fcf7a' : '#e06a5a'};font-weight:600">${net >= 0 ? '+' : ''}${net}</b></span><span><em>군대</em>${R.armySize(S, me)}</span><span><em>땅</em>${R.owned(S, me).length}</span></div>`;
   badges();
 }
 // ---------- 받은 외교 (AI가 나에게 한 행동)
@@ -209,16 +209,16 @@ function mini(k) { return `<img src="mini-${k}.png" alt="">`; }
 function regionCard(i) {
   sel = { i }; const r = S.regions[i], d = D.regions[i], me = S.player, mine = r.owner === me;
   let h = `<div class="ch"><button class="fl" data-dip="${r.owner}" aria-label="${R.nm(r.owner)} 상태창">${flagImg(r.owner)}</button><h3>${d.name}</h3><button class="x" data-close="1" aria-label="닫기">✕</button></div>`;
-  h += `<div class="sub">${R.nm(r.owner)} · ${R.TNAME[d.terrain]}${d.coastal ? ' · 해안' : ''} · 금 +${R.regIncome(S, i)}${S.nations[r.owner].cap === i ? ' · <b>수도</b>' : ''}${r.act && mine ? ' · <span style="color:#e0a45a">이번 달 행동 끝</span>' : ''}</div>`;
+  h += `<div class="sub">${R.nm(r.owner)} · ${R.TNAME[d.terrain]}${d.coastal ? ' · 해안' : ''} · 타리온 +${R.regIncome(S, i)}${S.nations[r.owner].cap === i ? ' · <b>수도</b>' : ''}${r.act && mine ? ' · <span style="color:#e0a45a">이번 달 행동 끝</span>' : ''}</div>`;
   h += `<div>${r.b.length ? r.b.map(b => `<span class="tag">${R.BNAME[b]}</span>`).join('') : '<span class="sub">건물 없음</span>'}</div>`;
   const units = Object.keys(r.u).filter(n => R.uCount(r.u[n]));
   if (units.length) h += `<div style="margin-top:6px">` + units.map(n => `<div class="army"><button class="fl sm" data-dip="${n}">${mini(n)}</button><b>${R.nm(n)}</b> ${unitLine(r.u[n])}</div>`).join('') + `</div>`;
   if (mine) {
     let bs = '';
-    for (const b of R.BLIST) { const e = R.canBuild(S, me, i, b); if (e === '이미 있다' || (e && /지역에만|수도에만/.test(e))) continue; bs += `<button data-b="${b}" class="${e ? 'off' : ''}" data-why="${e || ''}">${R.BNAME[b]}<small>${e && /금이/.test(e) ? '금이 모자람' : e && /행동/.test(e) ? '이번 달 끝' : '금 ' + R.COST[b].gold}</small></button>`; }
+    for (const b of R.BLIST) { const e = R.canBuild(S, me, i, b); if (e === '이미 있다' || (e && /지역에만|수도에만/.test(e))) continue; bs += `<button data-b="${b}" class="${e ? 'off' : ''}" data-why="${e || ''}">${R.BNAME[b]}<small>${e && /타리온이/.test(e) ? '타리온이 모자람' : e && /행동/.test(e) ? '이번 달 끝' : '타리온 ' + R.COST[b].gold}</small></button>`; }
     if (bs) h += `<div class="sec"><b>짓기</b>${bs}</div>`;
     let rs = '';
-    for (const t of ['inf', 'pir']) { const e = R.canRecruit(S, me, i, t, 1); if (e && /팔콘만|항구/.test(e)) continue; rs += `<button data-r="${t}" class="${e ? 'off' : ''}" data-why="${e || ''}">${R.UNAME[t]}<small>${e && /금이/.test(e) ? '금이 모자람' : e && /행동/.test(e) ? '이번 달 끝' : '금 ' + R.COST[t].gold}</small></button>`; }
+    for (const t of ['inf', 'pir']) { const e = R.canRecruit(S, me, i, t, 1); if (e && /팔콘만|항구/.test(e)) continue; rs += `<button data-r="${t}" class="${e ? 'off' : ''}" data-why="${e || ''}">${R.UNAME[t]}<small>${e && /타리온이/.test(e) ? '타리온이 모자람' : e && /행동/.test(e) ? '이번 달 끝' : '타리온 ' + R.COST[t].gold}</small></button>`; }
     if (rs) h += `<div class="sec"><b>모집</b>${rs}</div>`;
   }
   const my = r.u[me], canGo = R.movable(S, me, i, i).inf > 0, go = r.go && r.go[me] != null ? r.go[me] : null;
@@ -274,7 +274,7 @@ function countPicker(title, max, done, type, start) {
     let h = `<h2>${title}</h2>`;
     if (!type) h += `<div class="pk"><button data-q="all">전부</button><button data-q="half">절반</button><button data-q="none">없음</button></div>`;
     for (const k of keys) h += `<div class="row step" style="justify-content:space-between"><span style="min-width:70px;text-align:left">${label[k]}</span><button data-d="${k}:-5">−5</button><button data-d="${k}:-1">−</button><span style="min-width:28px">${val[k]}</span><button data-d="${k}:1">＋</button><button data-d="${k}:5">+5</button><small style="color:#a9a28c">/${max[k]}</small></div>`;
-    if (type) { const c = R.COST[type]; h += `<div class="sub">비용: 금 ${c.gold * val.n}</div>`; }
+    if (type) { const c = R.COST[type]; h += `<div class="sub">비용: 타리온 ${c.gold * val.n}</div>`; }
     h += `<div class="row"><button class="main" data-ok="1" style="flex:1;padding:12px">확인</button><button data-x="1">취소</button></div>`;
     sheetOpen(h);
   };
@@ -375,7 +375,7 @@ function inboxSheet() {
 let natTab = 'info';
 function flagChip(k) { return `<button class="fc" data-n="${k}"><img src="mini-${k}.png" alt="">${R.nm(k)}</button>`; }
 function natStats(k) {
-  const n = S.nations[k], inc = R.incomeOf(S, k), u = { inf: 0 }, f = { inf: 0, pir: 0 }, b = { castle: 0, farm: 0, lumber: 0, port: 0, mine: 0 };
+  const n = S.nations[k], inc = R.incomeOf(S, k), u = { inf: 0 }, f = { inf: 0, pir: 0 }, b = { castle: 0, farm: 0, lumber: 0, trade: 0, magic: 0, port: 0, mine: 0 };
   S.regions.forEach(r => { const x = r.u[k]; if (x) u.inf += x.inf; if (r.owner === k) r.b.forEach(t => { if (t in b) b[t]++; }); });
   S.seas.forEach(z => { const x = z.f[k]; if (x) { f.inf += x.inf; f.pir += x.pir; } });
   const alive = Object.keys(S.nations).filter(x => S.nations[x].alive), rank = alive.sort((a, c) => R.power(S, c) - R.power(S, a)).indexOf(k) + 1;
@@ -398,7 +398,7 @@ function natInfo(k) {
   h += `<div class="grid2">
     <div><small>등급</small>${tiers[D.nations[k].tier]}</div><div><small>국력</small>${st.power} <span class="dim">(${st.alive}국 중 ${st.rank}위)</span></div>
     <div><small>지역</small>${st.regions}</div><div><small>수도</small>${capName}</div>
-    <div><small>금</small>${n.gold} <span class="dim">(수입 ${st.inc.gold} − 유지 ${st.inc.upkeep})</span></div><div><small>군대</small>${st.u.inf + st.f.inf} <span class="dim">(땅 ${st.u.inf} · 바다 ${st.f.inf})</span></div>
+    <div><small>타리온</small>${n.gold} <span class="dim">(수입 ${st.inc.gold} − 유지 ${st.inc.upkeep}${st.inc.free ? ` · 유지비 없는 부대 ${st.inc.free}` : ''})</span></div><div><small>군대</small>${st.u.inf + st.f.inf} <span class="dim">(땅 ${st.u.inf} · 바다 ${st.f.inf})</span></div>
     ${k === 'falc' || st.f.pir ? `<div><small>해적선</small>${st.f.pir}척</div>` : ''}
   </div>`;
   h += `<div class="lbl">건물</div><div class="txt">${R.BLIST.map(t => `${R.BNAME[t]} <b>${st.b[t]}</b>`).join(' · ')}</div>`;
@@ -418,7 +418,7 @@ function natAct(k) {
   const cd = S.nations[me].cd[k] != null && S.turn - S.nations[me].cd[k] < 3;
   let h = `<div>관계도 <b style="color:${relColor(rel)}">${rel}</b> ${status(k)}</div><div class="lbl">외교 행동</div><div class="row">`;
   if (!war) {
-    h += `<button data-a="gift">선물 (금 10, +10)</button><button data-a="insult" ${cd ? 'disabled' : ''}>모욕 (−10)</button><button data-a="threat" ${cd ? 'disabled' : ''}>위협 (−20)</button>`;
+    h += `<button data-a="gift">선물 (타리온 10, +10)</button><button data-a="insult" ${cd ? 'disabled' : ''}>모욕 (−10)</button><button data-a="threat" ${cd ? 'disabled' : ''}>위협 (−20)</button>`;
     if (!S.pass[me][k]) h += `<button data-a="pass" ${rel < 20 ? 'disabled' : ''}>통행권 제안 (20+)</button>`;
     if (!(S.nap[me][k] > S.turn)) h += `<button data-a="nap" ${rel < 40 ? 'disabled' : ''}>불가침 제안 (40+)</button>`;
     if (!R.allied(S, me, k)) h += `<button data-a="ally" ${rel < 70 ? 'disabled' : ''}>동맹 제안 (70+)</button>`; else h += `<button data-a="unally">동맹 깨기</button>`;
@@ -478,8 +478,8 @@ function helpSheet() {
   sheetOpen(`<h2>규칙 요약</h2><div style="font-size:14px;line-height:1.6">
   · 한 턴은 한 달, 5년(60턴)이 지나면 점수로 끝난다. 대륙 절반을 차지하거나 다른 나라 수도 자리 5곳을 차지하면 바로 이긴다.<br>
   · 지역마다 한 달에 한 번 건물 짓기나 모집을 할 수 있다. 성은 수도에만 있다. 공장은 아직 없다(나중에 버나드 전용 건물로 나온다).<br>
-  · 수입: 지역 금 1(사막 0), 수도 +2, 항구 +1, 농장 +2(평지), 벌목지 +2(숲), 광산 +2(산맥). 군대·해적선마다 매달 금 1의 유지비.<br>
-  · 병과는 군대 하나뿐(금 2). 팔콘만 해적선(금 4, 항구에서)을 만든다. 해적선은 바다에서 싸우고 해안을 약탈하지만 상륙은 못 한다.<br>
+  · 수입: 지역 타리온 1(사막 0), 수도 +2, 건물마다 +2 — 농장(평지)·벌목지(숲)·광산(산맥)·교역소(사막)·마법탑(설원)·항구(해안). 군대·해적선마다 매달 타리온 1의 유지비.<br>
+  · 병과는 군대 하나뿐(타리온 2). 팔콘만 해적선(타리온 4, 항구에서)을 만든다. 해적선은 바다에서 싸우고 해안을 약탈하지만 상륙은 못 한다.<br>
   · 전투: 공격 군대 수 vs 방어 군대 수 ×1.5 (산맥 ×1.5, 숲 ×1.25, 성 ×2, 무작위 0~50%). 진 쪽은 절반을, 이긴 쪽은 4분의 1을 잃는다. 지키는 군대가 없으면 바로 점령된다.<br>
   · 외교: 관계도 −50 미만이면 정당한 전쟁, 그 위에서 선전포고하면 모든 나라와 −30. 모욕·위협은 같은 나라에 3개월에 한 번.<br>
   · 남의 땅은 통행권·동맹·전쟁이 있어야 지날 수 있다.<br>
