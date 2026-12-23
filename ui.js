@@ -139,6 +139,9 @@ function draw() {
   const kb = k * Math.max(0.5, Math.min(1, view.s / 0.4)); // 군대 표시: 멀리서 보면 작게
   // 이동 가능 표시
   if (mode && mode.targets) for (const t of mode.targets) { const p = t.sea ? D.seas[t.i] : D.regions[t.i]; ctx.beginPath(); ctx.arc(p.x, p.y, 15 * k, 0, 7); ctx.fillStyle = t.attack ? '#e0583ccc' : '#8fd07acc'; ctx.fill(); ctx.lineWidth = 2 * k; ctx.strokeStyle = '#111'; ctx.stroke(); }
+  ctx.save(); ctx.setLineDash([10 * k, 7 * k]); ctx.lineWidth = 3 * k; ctx.strokeStyle = '#ffe9a0cc';
+  S.regions.forEach((r, i) => { if (!r.go || r.go[S.player] == null) return; const a = D.regions[i], b = D.regions[r.go[S.player]]; ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke(); ctx.setLineDash([]); ctx.beginPath(); ctx.arc(b.x, b.y, 7 * k, 0, 7); ctx.fillStyle = '#ffe9a0cc'; ctx.fill(); ctx.setLineDash([10 * k, 7 * k]); });
+  ctx.restore();
   if (sel) { const p = sel.sea ? D.seas[sel.i] : D.regions[sel.i]; ctx.beginPath(); ctx.arc(p.x, p.y, 22 * k, 0, 7); ctx.lineWidth = 3 * k; ctx.strokeStyle = '#ffe9a0'; ctx.stroke(); }
   if (view.s > 0.42) {
     ctx.font = '600 12px -apple-system,sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
@@ -205,11 +208,11 @@ function unitLine(u) { return `군대 ${u.inf}`; }
 function mini(k) { return `<img src="mini-${k}.png" alt="">`; }
 function regionCard(i) {
   sel = { i }; const r = S.regions[i], d = D.regions[i], me = S.player, mine = r.owner === me;
-  let h = `<div class="ch"><h3>${flagImg(r.owner)}${d.name}</h3>${r.owner !== me ? `<button data-dip="${r.owner}" style="font-size:13px;padding:7px 9px">상태창</button>` : ''}<button class="x" data-close="1" aria-label="닫기">✕</button></div>`;
+  let h = `<div class="ch"><button class="fl" data-dip="${r.owner}" aria-label="${R.nm(r.owner)} 상태창">${flagImg(r.owner)}</button><h3>${d.name}</h3><button class="x" data-close="1" aria-label="닫기">✕</button></div>`;
   h += `<div class="sub">${R.nm(r.owner)} · ${R.TNAME[d.terrain]}${d.coastal ? ' · 해안' : ''} · 금 +${R.regIncome(S, i)}${S.nations[r.owner].cap === i ? ' · <b>수도</b>' : ''}${r.act && mine ? ' · <span style="color:#e0a45a">이번 달 행동 끝</span>' : ''}</div>`;
   h += `<div>${r.b.length ? r.b.map(b => `<span class="tag">${R.BNAME[b]}</span>`).join('') : '<span class="sub">건물 없음</span>'}</div>`;
   const units = Object.keys(r.u).filter(n => R.uCount(r.u[n]));
-  if (units.length) h += `<div style="margin-top:6px">` + units.map(n => `<div class="army">${mini(n)}<b>${R.nm(n)}</b> ${unitLine(r.u[n])}</div>`).join('') + `</div>`;
+  if (units.length) h += `<div style="margin-top:6px">` + units.map(n => `<div class="army"><button class="fl sm" data-dip="${n}">${mini(n)}</button><b>${R.nm(n)}</b> ${unitLine(r.u[n])}</div>`).join('') + `</div>`;
   if (mine) {
     let bs = '';
     for (const b of R.BLIST) { const e = R.canBuild(S, me, i, b); if (e === '이미 있다' || (e && /지역에만|수도에만/.test(e))) continue; bs += `<button data-b="${b}" class="${e ? 'off' : ''}" data-why="${e || ''}">${R.BNAME[b]}<small>${e && /금이/.test(e) ? '금이 모자람' : e && /행동/.test(e) ? '이번 달 끝' : '금 ' + R.COST[b].gold}</small></button>`; }
@@ -218,19 +221,21 @@ function regionCard(i) {
     for (const t of ['inf', 'pir']) { const e = R.canRecruit(S, me, i, t, 1); if (e && /팔콘만|항구/.test(e)) continue; rs += `<button data-r="${t}" class="${e ? 'off' : ''}" data-why="${e || ''}">${R.UNAME[t]}<small>${e && /금이/.test(e) ? '금이 모자람' : e && /행동/.test(e) ? '이번 달 끝' : '금 ' + R.COST[t].gold}</small></button>`; }
     if (rs) h += `<div class="sec"><b>모집</b>${rs}</div>`;
   }
-  const my = r.u[me], canGo = R.movable(S, me, i, i).inf > 0;
+  const my = r.u[me], canGo = R.movable(S, me, i, i).inf > 0, go = r.go && r.go[me] != null ? r.go[me] : null;
+  if (go != null) h += `<div class="sub" style="color:#f0d68a;margin-top:6px">행군 중 → ${D.regions[go].name} (매달 한 칸) <button data-cgo="1" style="font-size:12px;padding:3px 8px;margin-left:4px">취소</button></div>`;
   if (my && R.uCount(my)) {
-    h += `<div class="acts"><button class="main${canGo ? '' : ' off'}" data-mv="1" data-why="${canGo ? '' : '이번 달에는 더 움직일 수 없다'}">군대 이동</button>`;
+    h += `<div class="acts"><button class="main" data-mv="1">군대 이동</button>`;
     if (mine && r.b.includes('port') && d.sea.length) h += `<button data-emb="1" class="${canGo ? '' : 'off'}" data-why="${canGo ? '' : '이번 달에는 더 움직일 수 없다'}">바다로 나가기</button>`;
     h += `<button data-dis="1">해산</button></div>`;
   }
+  if (mine) h += `<div class="acts"><button data-rally="1">여기로 군대 모으기</button></div>`;
   card.innerHTML = h; card.style.display = 'block'; draw();
 }
 function seaCard(z) {
   sel = { i: z, sea: true }; const s = S.seas[z], me = S.player;
   let h = `<div class="ch"><h3>바다 해역 ${z + 1}</h3><button class="x" data-close="1" aria-label="닫기">✕</button></div><div class="sub">닿은 지역: ${D.seas[z].coast.map(i => D.regions[i].name).join(', ') || '없음'}</div>`;
   const list = Object.keys(s.f);
-  h += list.length ? list.map(n => { const f = s.f[n]; return `<div class="army">${mini(n)}<b>${R.nm(n)}</b> ${[f.inf ? `군대 ${f.inf}` : '', f.pir ? `해적선 ${f.pir}` : ''].filter(x => x).join(' · ')}${n === me ? ` · 이번 달 ${f.mv}칸 더` : ''}</div>`; }).join('') : '<div class="sub">바다에 있는 부대 없음</div>';
+  h += list.length ? list.map(n => { const f = s.f[n]; return `<div class="army"><button class="fl sm" data-dip="${n}">${mini(n)}</button><b>${R.nm(n)}</b> ${[f.inf ? `군대 ${f.inf}` : '', f.pir ? `해적선 ${f.pir}` : ''].filter(x => x).join(' · ')}${n === me ? ` · 이번 달 ${f.mv}칸 더` : ''}</div>`; }).join('') : '<div class="sub">바다에 있는 부대 없음</div>';
   const f = s.f[me];
   if (f) {
     const off = (c, w) => c ? `class="off" data-why="${w}"` : '';
@@ -245,11 +250,15 @@ card.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b || !sel) return; const me = S.player, i = sel.i;
   if (b.classList.contains('off')) return hint(b.dataset.why || '지금은 할 수 없다', 2600);
   if (b.dataset.close) return hideCard();
+  if (b.dataset.cgo) { R.cancelOrder(S, me, i); save(); hint('행군을 취소했다'); return regionCard(i); }
+  if (b.dataset.rally) { const front = new Set(); const list = S.regions.map((r, j) => j).filter(j => j !== i && S.regions[j].u[me] && R.uCount(S.regions[j].u[me]));
+    return sheetConfirm(`<h2>${R.jo(D.regions[i].name, '으로/로')} 군대 모으기</h2><div class="txt">적과 맞닿지 않은 지역의 우리 군대가 매달 한 칸씩 이리로 옵니다. 적과 맞닿은 지역의 군대는 그대로 두고, 수도에는 2부대를 남깁니다.</div>`, '모으기', () => { const e = R.rally(S, me, i); if (e) hint(e, 3000); else { hint('모이라고 명령했다', 2500); afterAction(); } regionCard(i); }); }
   if (b.dataset.dip) return nationSheet(b.dataset.dip, 'info');
   if (b.dataset.b) { const err = R.build(S, me, i, b.dataset.b); if (err) hint(err); save(); return refresh(); }
   if (b.dataset.r) return countPicker(`${R.UNAME[b.dataset.r]} 몇 ${b.dataset.r === 'pir' ? '척' : '부대'}?`, { n: 5 }, c => { const err = R.recruit(S, me, i, b.dataset.r, c.n); if (err) hint(err); save(); refresh(); }, b.dataset.r);
   if (b.dataset.mv) { const t = D.regions[i].adj.filter(j => !R.canMove(S, me, i, j)).map(j => ({ i: j, attack: R.atWar(S, me, S.regions[j].owner) || Object.keys(S.regions[j].u).some(x => R.atWar(S, me, x)) }));
-    if (!t.length) return hint('갈 수 있는 이웃 지역이 없다 (남의 땅은 통행권·동맹·전쟁이 필요)'); mode = { kind: 'move', from: i, targets: t }; hint('어디로 보낼까요? 초록 = 이동, 빨강 = 공격', 0); return draw(); }
+    const ready = R.movable(S, me, i, i).inf > 0; mode = { kind: 'move', from: i, targets: ready ? t : [] };
+    hint(ready ? '초록 = 이동, 빨강 = 공격 · 먼 곳을 누르면 행군 명령' : '이번 달엔 움직였다 · 먼 곳을 누르면 다음 달부터 행군', 0); return draw(); }
   if (b.dataset.emb) { const t = D.regions[i].sea.map(z => ({ i: z, sea: true })); if (t.length === 1) return pickEmbark(i, t[0].i); mode = { kind: 'embark', from: i, targets: t }; hint('나갈 바다를 누르세요', 0); return draw(); }
   if (b.dataset.sail) { const f = S.seas[i].f[me]; mode = { kind: 'sail', from: i, targets: D.seas[i].adj.map(z => ({ i: z, sea: true })) }; hint(`항해할 해역을 누르세요 (이번 달 ${f.mv}칸)`, 0); return draw(); }
   if (b.dataset.land) { mode = { kind: 'land', from: i, targets: D.seas[i].coast.filter(j => R.canEnter(S, me, j)).map(j => ({ i: j, attack: R.atWar(S, me, S.regions[j].owner) })) }; hint('상륙할 지역을 누르세요', 0); return draw(); }
@@ -310,6 +319,7 @@ function tap(sx, sy) {
   if (!S) return; const h = hitAt(sx, sy); const me = S.player;
   if (mode) {
     const m = mode, ok = h && m.targets.some(t => t.i === h.i && !!t.sea === !!h.sea);
+    if (!ok && m.kind === 'move' && h && !h.sea && h.i !== m.from) { mode = null; $('hint').style.display = 'none'; return marchPick(m.from, h.i); }
     if (!ok) { mode = null; $('hint').style.display = 'none'; if (h) (h.sea ? seaCard : regionCard)(h.i); else hideCard(); return; }
     mode = null; $('hint').style.display = 'none';
     if (m.kind === 'move') { const mv = R.movable(S, me, m.from, h.i); return countPicker(`${R.jo(D.regions[h.i].name, '으로/로')} 보낼 군대`, mv, val => { const e = R.move(S, me, m.from, h.i, val); if (e) hint(e); else afterAction(); regionCard(h.i); }); }
@@ -323,6 +333,12 @@ function tap(sx, sy) {
   if (sel && sel.i === h.i && !!sel.sea === !!h.sea) return hideCard();
   (h.sea ? seaCard : regionCard)(h.i);
 }
+function marchPick(from, to) {
+  const me = S.player, u = S.regions[from].u[me];
+  if (R.pathNext(S, me, from, to) == null) { hint('그곳까지 갈 길이 없다 (남의 땅은 통행권·동맹·전쟁이 필요)', 3000); return regionCard(from); }
+  return countPicker(`${R.jo(D.regions[to].name, '으로/로')} 행군 (매달 한 칸씩)`, { inf: u.inf }, val => { const e = R.setOrder(S, me, from, to, val.inf); if (e) hint(e, 3000); else { hint('행군 명령을 내렸다', 2200); afterAction(); } regionCard(from); });
+}
+function sheetConfirm(h, ok, fn) { sheetOpen(h + `<div class="row" style="margin-top:12px"><button class="main" data-ok="1" style="flex:1;padding:12px">${ok}</button><button data-x="1">취소</button></div>`); sheetHandler = b => { if (b.dataset.x) return sheetClose(); if (b.dataset.ok) { sheetClose(); fn(); } }; }
 function pickEmbark(ri, zi) { const me = S.player; return countPicker('바다로 나갈 군대', R.movable(S, me, ri, ri), val => { const e = R.embark(S, me, ri, zi, val); if (e) hint(e); else afterAction(); seaCard(zi); }); }
 function afterAction() { save(); recompose(); topBar(); draw(); const last = S.log[S.log.length - 1]; if (last && last.t === S.turn && last.kind === 'war') hint(last.text, 3500); }
 
@@ -468,6 +484,7 @@ function helpSheet() {
   · 외교: 관계도 −50 미만이면 정당한 전쟁, 그 위에서 선전포고하면 모든 나라와 −30. 모욕·위협은 같은 나라에 3개월에 한 번.<br>
   · 남의 땅은 통행권·동맹·전쟁이 있어야 지날 수 있다.<br>
   · 바다: 배는 따로 없다. 항구가 있는 내 지역에서만 군대가 바다로 나간다(그달 1칸 더). 바다에서는 한 달에 2칸, 닿은 해안 어디든 상륙할 수 있다(상륙하면 그달 행동 끝). 상륙에 지면 남은 군대는 바다로 물러난다.<br>
+  · 행군: 군대 이동에서 먼 지역을 누르면 매달 한 칸씩 알아서 간다(지도에 점선). 내 지역 카드의 「여기로 군대 모으기」는 적과 맞닿지 않은 곳의 군대를 모두 그리로 보낸다. 지역 카드의 국기를 누르면 그 나라 상태창이 열린다.<br>
   · 설원(시타 땅)에 들어간 남의 군대는 매달 5부대마다 1부대씩 잃는다.<br>
   · 한 지역에 둘 수 있는 군대 수에는 제한이 없다. 해산으로 군대를 줄여 유지비를 아낄 수 있다(돌려받는 것 없음).<br>
   · 승리하거나 5년이 지나도 계속 플레이를 고를 수 있다. 그때부터는 모든 영토를 잃을 때만 끝난다.<br>

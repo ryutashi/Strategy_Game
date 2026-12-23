@@ -207,7 +207,7 @@ function battle(S, k, ri, foes, from) {
     log(S, 'war', `전투 패배: ${side} (${foes.map(nm).join('·')} 방어 성공)`, [k, ...foes]);
     const left = r.u[k]; if (left && uCount(left)) {
       if (from && from.sea != null) { addF(S, from.sea, k, { inf: left.inf }); delete r.u[k]; } // 상륙 실패: 바다로 물러남
-      else { const back = from != null && canEnter(S, k, from) && !enemiesIn(S, k, from).length ? from : null; if (back != null) { addU(S, back, k, 'inf', left.inf); delete r.u[k]; } }
+      else { const back = from != null && canEnter(S, k, from) && !enemiesIn(S, k, from).length ? from : null; if (back != null) { addU(S, back, k, 'inf', left.inf); delete r.u[k]; } else retreat(S, k, ri); } // 진 공격군은 그 자리에 남지 않는다
     }
   }
   clean(S);
@@ -238,6 +238,49 @@ function eliminate(S, k, by) {
   for (const x in S.nations) { delete S.war[x][k]; delete S.war[k][x]; delete S.ally[x][k]; delete S.ally[k][x]; delete S.pass[x][k]; delete S.nap[x][k]; }
   S.regions.forEach(r => { delete r.u[k]; delete r.ready[k]; }); S.seas.forEach(z => delete z.f[k]);
   log(S, 'war', `${jo(nm(k), '이/가')} ${nm(by)}에게 멸망했다.`, [k, by]);
+}
+
+// ---------- 행군 명령: 먼 지역을 고르면 매달 한 칸씩 알아서 간다 (r.go[k] = 목표 지역)
+function pathNext(S, k, from, to) {
+  if (from === to) return null;
+  const prev = new Map([[from, -1]]), q = [from];
+  while (q.length) { const x = q.shift(); if (x === to) { let c = x; while (prev.get(c) !== from) c = prev.get(c); return c; }
+    for (const j of D.regions[x].adj) if (!prev.has(j) && canEnter(S, k, j)) { prev.set(j, x); q.push(j); } }
+  return null;
+}
+function goStep(S, k, ri, to, n) {
+  const r = S.regions[ri]; if (!r.u[k] || !uCount(r.u[k])) { if (r.go) delete r.go[k]; return '여기에는 우리 군대가 없다'; }
+  const nx = pathNext(S, k, ri, to); if (nx == null) { if (r.go) delete r.go[k]; return '그곳까지 갈 수 있는 길이 없다'; }
+  const c = Math.min(n == null ? Infinity : n, movable(S, k, ri, nx).inf);
+  if (c <= 0) { r.go = r.go || {}; r.go[k] = to; return null; } // 이번 달엔 못 움직임: 다음 달부터
+  const all = c >= r.u[k].inf; move(S, k, ri, nx, { inf: c });
+  if (all && r.go) delete r.go[k];
+  const d = S.regions[nx]; if (nx !== to && d.u[k] && uCount(d.u[k])) { d.go = d.go || {}; d.go[k] = to; } else if (d.go) delete d.go[k];
+  return null;
+}
+function setOrder(S, k, ri, to, n) {
+  if (ri === to) return '같은 지역이다';
+  if (pathNext(S, k, ri, to) == null) return '그곳까지 갈 수 있는 길이 없다 (남의 땅은 통행권·동맹·전쟁이 필요)';
+  const e = goStep(S, k, ri, to, n); if (e) return e;
+  if (k === S.player) log(S, 'info', `${rname(ri)}의 군대에 ${rname(to)} 행군 명령을 내렸다.`, [k]);
+  return null;
+}
+function cancelOrder(S, k, ri) { const r = S.regions[ri]; if (r.go) delete r.go[k]; return null; }
+function runOrders(S, k) {
+  const list = []; S.regions.forEach((r, i) => { if (r.go && r.go[k] != null) list.push([i, r.go[k]]); });
+  for (const [i, to] of list) { const r = S.regions[i]; if (!r.go || r.go[k] !== to) continue; const e = goStep(S, k, i, to); if (e && k === S.player) log(S, 'info', `${rname(i)} → ${rname(to)} 행군을 멈췄다: ${e}`, [k]); }
+}
+// 이 지역으로 모으기: 적과 맞닿지 않은 곳의 내 군대를 모두 이리로 (수도는 2부대 남김)
+function rally(S, k, to) {
+  const front = new Set(frontier(S, k)); let n = 0, g = 0;
+  S.regions.forEach((r, i) => {
+    if (i === to || !r.u[k] || !uCount(r.u[k]) || front.has(i)) return;
+    const keep = i === S.nations[k].cap ? 2 : 0, c = r.u[k].inf - keep; if (c <= 0) return;
+    if (pathNext(S, k, i, to) == null) return;
+    if (!goStep(S, k, i, to, c)) { n += c; g++; }
+  });
+  if (!g) return '모을 수 있는 군대가 없다 (적과 맞닿은 곳의 군대는 그대로 둔다)';
+  log(S, 'info', `${g}곳의 군대 ${n}부대에 ${rname(to)}으로 모이라고 명령했다.`, [k]); return null;
 }
 
 // ---------- 바다: 군대는 항구가 있는 내 지역에서만 바다로 나간다. 해적선은 팔콘 전용.
@@ -572,6 +615,8 @@ function invadeStep(S, k) {
 
 // ---------- 한 달 마무리
 function endRound(S) {
+  // 한 지역에 적끼리 함께 있으면 달 끝에 결판 (들어온 쪽이 공격)
+  S.regions.forEach((r, i) => { for (const k of Object.keys(r.u)) { if (k === r.owner || allied(S, k, r.owner) || !uCount(r.u[k])) continue; const foes = enemiesIn(S, k, i); if (foes.length) battle(S, k, i, foes, null); } });
   // 적 땅에 남아 있는데 지키는 군대가 없으면 점령
   S.regions.forEach((r, i) => { for (const k in r.u) if (atWar(S, k, r.owner) && uCount(r.u[k]) && !enemiesIn(S, k, i).length) capture(S, k, i); });
   // 설원 소모, 보급
@@ -665,6 +710,7 @@ function continueGame(S) {
 }
 function endTurn(S) {
   if (S.over) return;
+  runOrders(S, S.player);
   for (const k in S.nations) if (k !== S.player && S.nations[k].alive) aiTurn(S, k);
   endRound(S);
 }
@@ -701,6 +747,6 @@ function stance(S, k, t) {
   return out;
 }
 const API = { jo, canEnter, COST, BNAME, BLIST, UNAME, TNAME, CAP_STACK, MAXT, fCount, setData, newGame, build, canBuild, recruit, canRecruit, move, canMove, movable, embark, sail, land, pillage,
-  insult, gift, declare, propose, proposePeace, breakTreaty, answer, endTurn, incomeOf, power, owned, armySize, neighbors, atWar, allied, uCount, dateOf, nm, score, aiTurn, regIncome, TREATY, DIFF, disbandUnits, disbandSea, migrate, continueGame, stance, PERS_NOTE, mood };
+  insult, gift, declare, propose, proposePeace, breakTreaty, answer, endTurn, incomeOf, power, owned, armySize, neighbors, atWar, allied, uCount, dateOf, nm, score, aiTurn, regIncome, TREATY, DIFF, disbandUnits, disbandSea, setOrder, cancelOrder, rally, pathNext, runOrders, migrate, continueGame, stance, PERS_NOTE, mood };
 if (typeof module !== 'undefined') module.exports = API; else root.Rules = API;
 })(this);
