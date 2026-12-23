@@ -49,13 +49,10 @@ button.warn { background:#6b2a24; border-color:#a8483c; }
 .ib.new { background:#3a33201a; } .ib.new .tx::before { content:"● "; color:#e2c77e; font-size:10px; }
 #bottom { position:fixed; left:0; right:0; bottom:0; padding:8px 10px calc(env(safe-area-inset-bottom) + 8px); pointer-events:none; }
 #bottom > * { pointer-events:auto; }
-#mapbar { margin-bottom:6px; display:flex; flex-direction:column; align-items:flex-start; gap:5px; pointer-events:none; }
-#mapbar > * { pointer-events:auto; }
 #mmRow { display:flex; align-items:center; gap:3px; background:#1e1d19e6; border:1px solid #8f7634; border-radius:11px; padding:3px; box-shadow:0 2px 10px #0009; }
-#mmRow span { font-size:11px; color:var(--dim); padding:0 5px 0 6px; }
 #mmRow button, #legend .bt button { font-size:13px; padding:5px 9px; border-radius:8px; background:transparent; border:1px solid transparent; }
 #mmRow button.on, #legend .bt button.on { background:linear-gradient(#6b5a24,#4e421b); border-color:#c9a64a; color:#fff3cf; font-weight:700; }
-#legend { display:none; background:#1e1d19ee; border:1px solid #4a4636; border-radius:11px; padding:6px 9px; font-size:12.5px; max-width:100%; box-shadow:0 2px 10px #0009; }
+#legend { display:none; margin-bottom:6px; width:fit-content; background:#1e1d19ee; border:1px solid #4a4636; border-radius:11px; padding:6px 9px; font-size:12.5px; max-width:100%; box-shadow:0 2px 10px #0009; }
 #legend > div + div { margin-top:4px; }
 #legend .lgt { display:flex; align-items:center; gap:6px; flex-wrap:wrap; }
 #legend .lgt img { width:24px; height:16px; border:1px solid #000; }
@@ -97,16 +94,35 @@ button.warn { background:#6b2a24; border-color:#a8483c; }
 .diff .dr button { font-size:14px; padding:7px 11px; }
 .diff .dr button.on { background:linear-gradient(#6b5a24,#4e421b); border-color:#c9a64a; color:#fff3cf; font-weight:700; }
 .diff .dn { font-size:12.5px; color:var(--dim); margin-top:7px; }
-#card { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:12px; max-height:52vh; overflow:auto; margin-bottom:8px; display:none; box-shadow:0 4px 18px #000a; }
-#card h3 { margin:0 0 4px; font-size:18px; display:flex; align-items:center; gap:8px; }
+#card { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:10px 12px 8px; max-height:44vh; overflow:auto; margin-bottom:7px; display:none; box-shadow:0 4px 18px #000a; -webkit-overflow-scrolling:touch; }
+#card .ch { display:flex; align-items:center; gap:8px; } #card .ch h3 { flex:1; margin:0; }
+#card .x { width:34px; height:34px; padding:0; border-radius:17px; font-size:16px; flex:none; }
+#card .sub { margin:2px 0 4px; }
+#card .sec { display:flex; align-items:center; gap:6px; margin-top:7px; flex-wrap:wrap; }
+#card .sec > b { font-size:12px; color:var(--dim); font-weight:600; width:30px; flex:none; }
+#card .sec button { font-size:13.5px; padding:7px 9px; line-height:1.15; }
+#card .sec button small { display:block; font-size:10.5px; color:#cfc6a8; font-weight:400; }
+#card .sec button:disabled small { color:inherit; }
+#card .army { display:flex; align-items:center; gap:6px; font-size:14px; padding:2px 0; }
+#card .army img { width:24px; height:16px; border:1px solid #000; }
+#card .acts { display:flex; gap:6px; margin-top:8px; flex-wrap:wrap; }
+#card .acts button { flex:1; min-width:84px; padding:10px 8px; font-size:15px; }
+#dock { display:flex; align-items:center; gap:8px; }
+#dock #mmRow { flex:1; min-width:0; overflow-x:auto; }
+#dock #bEnd { flex:none; padding:12px 16px; font-size:15.5px; font-weight:700; border-radius:12px; box-shadow:0 2px 10px #0009; }
+@media (min-width:700px) { #card { max-width:440px; max-height:60vh; } #dock { justify-content:space-between; } #dock #mmRow { flex:0 1 auto; } #legend { max-width:440px; } }
+#zoomCol { position:fixed; right:8px; top:calc(env(safe-area-inset-top) + 74px); z-index:4; display:flex; flex-direction:column; gap:6px; }
+#zoomCol button { width:42px; height:42px; padding:0; border-radius:12px; font-size:20px; background:#1e1d19e0; border:1px solid #8f7634; color:#efe3bf; box-shadow:0 2px 8px #0008; }
+#zoomCol #zCap, #zoomCol #zAll { font-size:17px; }
+.pk { display:flex; gap:6px; margin:4px 0 2px; } .pk button { font-size:13px; padding:6px 10px; }
+#card h3 { margin:0 0 4px; font-size:17px; display:flex; align-items:center; gap:8px; }
 #card h3 img { height:20px; border:1px solid #000; }
 .sub { color:var(--dim); font-size:13px; margin-bottom:8px; }
 .row { display:flex; flex-wrap:wrap; gap:6px; margin:6px 0; }
 .row button { font-size:14px; padding:8px 10px; }
 .tag { display:inline-block; font-size:12px; padding:2px 6px; border-radius:6px; background:#3a3a30; margin-right:4px; }
 .lbl { font-size:12px; color:var(--dim); margin-top:8px; }
-#endbar { display:flex; gap:8px; }
-#endbar button { flex:1; padding:13px; font-size:16px; }
+
 #hint { position:fixed; z-index:14; left:50%; top:calc(env(safe-area-inset-top) + 66px); transform:translateX(-50%); background:#000c; padding:8px 14px; border-radius:20px; font-size:14px; display:none; white-space:nowrap; }
 .sheet { position:fixed; inset:0; background:#000a; display:none; align-items:flex-end; justify-content:center; z-index:10; }
 .sheet > div { background:var(--panel); width:100%; max-width:560px; max-height:86vh; overflow:auto; border-radius:16px 16px 0 0; padding:16px 14px calc(env(safe-area-inset-bottom) + 16px); border-top:1px solid var(--line); }
@@ -134,7 +150,8 @@ button.warn { background:#6b2a24; border-color:#a8483c; }
 <div id="top"><button id="meBtn"><img id="myFlag" alt=""><div id="res"></div></button><button class="tb" id="bDip"><b>&#x2696;&#xFE0E;</b>외교<i id="nDip"></i></button><button class="tb" id="bLog"><b>&#x2709;&#xFE0E;</b>소식<i id="nLog"></i></button><button class="tb" id="bMenu"><b>☰</b>메뉴</button></div>
 <div id="toasts"></div>
 <div id="hint"></div>
-<div id="bottom"><div id="mapbar"><div id="mmRow"><span>지도</span><button data-mm="pol" class="on">정치</button><button data-mm="dip">외교</button><button data-mm="rel">관계도</button><button data-mm="bld">건물</button></div><div id="legend"></div></div><div id="card"></div><div id="endbar"><button class="main" id="bEnd">이번 달 마치기</button></div></div>
+<div id="zoomCol"><button id="zIn" aria-label="확대">＋</button><button id="zOut" aria-label="축소">－</button><button id="zCap" aria-label="우리 수도로">★</button><button id="zAll" aria-label="전체 보기">⤢</button></div>
+<div id="bottom"><div id="legend"></div><div id="card"></div><div id="dock"><div id="mmRow"><button data-mm="pol" class="on">정치</button><button data-mm="dip">외교</button><button data-mm="rel">관계도</button><button data-mm="bld">건물</button></div><button class="main" id="bEnd">다음 달 ▶</button></div></div>
 <div class="sheet" id="sheet"><div id="sheetIn"></div></div>
 <div id="start"></div>
 <div id="loading">지도를 불러오는 중…</div>

@@ -29,7 +29,7 @@ function dif(S) { return DIFF[S.diff] || DIFF.normal; }
 const ADJ = { sita: { gold: -10, iron: -2, inf: -2, cav: -1 }, bern: { gold: -10, iron: -2, inf: -2, cav: -1 }, seit: { gold: -5, inf: -1 },
   zino: { gold: 30, iron: 6, inf: 5, cav: 2, extra: 4, farm: true } };
 const INVADE = { sita: [['moiz','ringo','tant'], ['roco','moher']], bern: [['band','lido','raba','falc'], ['seit','porta']] };
-const MAXT = 60, CAP_STACK = 10;
+const MAXT = 60, CAP_STACK = Infinity; // 한 지역 주둔 제한 없음
 
 let D = null;           // 지도 데이터 (data.json)
 function setData(d) { D = d; }
@@ -107,6 +107,22 @@ function income(S) {
   }
   S.regions.forEach(r => r.pil = false);
 }
+// 플레이어가 고른 유닛 해산 (돌려받는 것 없음, 유지비만 줄어든다)
+function disbandUnits(S, k, ri, m) {
+  const r = S.regions[ri], u = r.u[k]; if (!u || !uCount(u)) return '여기에는 우리 군대가 없다';
+  let tot = 0; for (const t of ['inf','cav','sie']) { const c = m[t] || 0; if (c < 0 || c > u[t]) return '해산할 수가 너무 많다'; tot += c; }
+  if (!tot) return '해산할 유닛을 고르세요';
+  const rd = r.ready[k];
+  for (const t of ['inf','cav','sie']) { const c = m[t] || 0; u[t] -= c; if (rd) { if (t === 'cav') { const a = Math.min(rd.cav, c); rd.cav -= a; rd.cav1 = Math.max(0, rd.cav1 - (c - a)); } else rd[t] = Math.max(0, rd[t] - c); } }
+  clean(S); log(S, 'info', `${rname(ri)}에서 해산: ${unitText(m)}`, [k]); return null;
+}
+function disbandShips(S, k, z, n) {
+  const f = S.seas[z].f[k]; if (!f) return '여기에는 우리 함대가 없다';
+  if (n <= 0 || n > f.ship) return '해산할 수가 맞지 않다';
+  if ((f.ship - n) * 2 < f.inf + f.cav) return `태운 ${f.inf + f.cav}부대를 실으려면 함선 ${Math.ceil((f.inf + f.cav) / 2)}척은 남겨야 한다`;
+  f.ship -= n; clean(S); log(S, 'info', `함선 ${n}척을 해산했다.`, [k]); return null;
+}
+function unitText(m) { const a = []; if (m.inf) a.push(`보병 ${m.inf}`); if (m.cav) a.push(`기병 ${m.cav}`); if (m.sie) a.push(`공성병기 ${m.sie}`); return a.join(', '); }
 function disband(S, k) {
   let best = -1, bc = 0;
   S.regions.forEach((r, i) => { const c = uCount(r.u[k]); if (c > bc) { bc = c; best = i; } });
@@ -137,7 +153,6 @@ function canRecruit(S, k, ri, t, c) {
   if (r.act) return '이 지역은 이번 달에 이미 행동했다';
   if ((t === 'cav' || t === 'sie') && !r.b.includes('factory')) return '공장이 있어야 한다';
   if (t === 'ship' && !r.b.includes('port')) return '항구가 있어야 한다';
-  if (t !== 'ship' && uCount(r.u[k]) + c > CAP_STACK) return `한 지역에는 ${CAP_STACK}부대까지`;
   if (n.gold < cost.gold * c || n.iron < (cost.iron || 0) * c) return '자원이 모자라다';
   return null;
 }
@@ -171,7 +186,6 @@ function move(S, k, a, b, m) {
   for (const t of ['inf','cav','sie']) if ((m[t] || 0) > mv[t]) return '이동할 수 있는 유닛이 모자라다';
   const tot = (m.inf || 0) + (m.cav || 0) + (m.sie || 0); if (tot <= 0) return '유닛을 고르세요';
   const src = S.regions[a], rd = src.ready[k], dst = S.regions[b];
-  const mine = uCount(dst.u[k]); if (mine + tot > CAP_STACK) return `한 지역에는 ${CAP_STACK}부대까지`;
   const c2 = moveCost(b) === 2;
   let cav = m.cav || 0, fromFresh = Math.min(cav, rd.cav), fromHalf = cav - fromFresh;
   rd.inf -= m.inf || 0; rd.sie -= m.sie || 0; rd.cav -= fromFresh; rd.cav1 -= fromHalf;
@@ -281,7 +295,6 @@ function land(S, k, zi, ri) {
   if (!D.regions[ri].sea.includes(zi)) return '이 해역과 닿은 지역이 아니다';
   const f = S.seas[zi].f[k]; if (!f || !(f.inf + f.cav)) return '내릴 부대가 없다';
   if (!canEnter(S, k, ri)) return `${nm(S.regions[ri].owner)}의 땅이다`;
-  if (uCount(S.regions[ri].u[k]) + f.inf + f.cav > CAP_STACK) return `한 지역에는 ${CAP_STACK}부대까지`;
   addU(S, ri, k, 'inf', f.inf); addU(S, ri, k, 'cav', f.cav); f.inf = 0; f.cav = 0;
   arrive(S, k, ri, null); return null;
 }
@@ -660,6 +673,6 @@ function stance(S, k, t) {
   return out;
 }
 const API = { jo, canEnter, COST, BNAME, UNAME, TNAME, UATK, UDEF, CAP_STACK, MAXT, setData, newGame, build, canBuild, recruit, canRecruit, move, canMove, movable, embark, sail, land, pillage,
-  insult, gift, declare, propose, proposePeace, breakTreaty, answer, endTurn, incomeOf, power, owned, armySize, neighbors, atWar, allied, uCount, dateOf, nm, score, aiTurn, regIncome, TREATY, DIFF, migrate, continueGame, stance, PERS_NOTE, mood };
+  insult, gift, declare, propose, proposePeace, breakTreaty, answer, endTurn, incomeOf, power, owned, armySize, neighbors, atWar, allied, uCount, dateOf, nm, score, aiTurn, regIncome, TREATY, DIFF, disbandUnits, disbandShips, migrate, continueGame, stance, PERS_NOTE, mood };
 if (typeof module !== 'undefined') module.exports = API; else root.Rules = API;
 })(this);
