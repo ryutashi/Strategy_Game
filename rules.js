@@ -26,7 +26,7 @@ function dif(S) { return DIFF[S.diff] || DIFF.normal; }
 const ADJ = { sita: { gold: -10, inf: -3 }, bern: { gold: -10, inf: -3 }, seit: { gold: -5, inf: -1 },
   zino: { gold: 30, inf: 7, extra: 4, farm: true } };
 const INVADE = { sita: [['moiz','ringo','tant'], ['roco','moher']], bern: [['band','lido','raba','falc'], ['seit','porta']] };
-const INV_BONUS = 5; // 36턴 침공 때 지역 하나당 보너스 군대
+const INV_BONUS = 8; // 36턴 침공 때 지역 하나당 보너스 군대
 const MAXT = 60, CAP_STACK = Infinity; // 한 지역 주둔 제한 없음
 
 let D = null;           // 지도 데이터 (data.json)
@@ -405,7 +405,7 @@ function breakTreaty(S, k, t, type) {
 }
 function aiAcceptsPeace(S, t, k) {
   const lost = S.nations[t].lostAt[k] || 0, gained = S.nations[k].lostAt[t] || 0, dur = S.turn - S.war[t][k];
-  if (INVADE[t] && S.flags.invaded && S.nations[t].pers === HOSTILE && dur < 18) return false;
+  if (INVADE[t] && S.flags.invaded && S.nations[t].pers === HOSTILE && dur < 24 && lost < 3) return false; // 침공국은 2년은 버틴다
   return lost >= 2 || dur >= 12 || (gained >= 1 && lost >= gained);
 }
 function proposePeace(S, k, t) {
@@ -486,14 +486,17 @@ function aiTurn(S, k) {
   }
   // 3) 모집
   const enemiesNear = frontier(S, k);
-  const want = Math.max(3, Math.round((mine.length * (wars.length ? 2 : 0.8) + (buildup ? mine.length * 1.5 : 0)) * dif(S).army));
+  const base = Math.max(3, Math.round((mine.length * (wars.length ? 2 : 0.8) + (buildup ? mine.length * 1.5 : 0)) * dif(S).army));
+  // 남는 타리온 쓰기: 유지비가 수입의 75%(전쟁 중 100%)가 될 만큼까지 군대를 늘린다
+  const eco = Math.floor(inc.gold * (wars.length || buildup ? 1.0 : 0.75) * dif(S).army);
+  const want = Math.max(base, eco);
   let have = armySize(S, k) - Math.min(armySize(S, k), n.free || 0), guard = 0; // 유지비 없는 보너스 부대는 빼고 센다
   while (have < want && guard++ < 12) {
     const atFront = enemiesNear.length ? enemiesNear : [n.cap];
     const i = atFront[Math.floor(rnd(S) * atFront.length)];
     const r = S.regions[i];
-    if (r.act || uCount(r.u[k]) >= CAP_STACK) { const alt = mine.find(j => !S.regions[j].act && uCount(S.regions[j].u[k]) < CAP_STACK); if (alt == null) break; if (tryRecruit(S, k, alt, inc)) have++; else break; continue; }
-    if (tryRecruit(S, k, i, inc)) have++; else break;
+    if (r.act || uCount(r.u[k]) >= CAP_STACK) { const alt = mine.find(j => !S.regions[j].act && uCount(S.regions[j].u[k]) < CAP_STACK); if (alt == null) break; const g2 = tryRecruit(S, k, alt, inc, want - have); if (g2) have += g2; else break; continue; }
+    const got = tryRecruit(S, k, i, inc, want - have); if (got) have += got; else break;
   }
   // 팔콘: 해적선
   if (k === 'falc') {
@@ -505,10 +508,12 @@ function aiTurn(S, k) {
   aiArmies(S, k);
   aiSea(S, k);
 }
-function tryRecruit(S, k, i, inc) {
+// 한 지역에서 한 번에 여러 부대(타리온이 많이 쌓였을수록 더, 최대 5)
+function tryRecruit(S, k, i, inc, need) {
   const n = S.nations[k], reserve = inc.upkeep + 2;
-  if (n.gold >= COST.inf.gold + reserve) return !recruit(S, k, i, 'inf', 1);
-  return false;
+  const rich = n.gold > 150 ? 5 : n.gold > 60 ? 3 : 1;
+  const c = Math.max(0, Math.min(rich, need || 1, Math.floor((n.gold - reserve) / COST.inf.gold)));
+  return c > 0 && !recruit(S, k, i, 'inf', c) ? c : 0;
 }
 function strengthAt(S, k, ri) { const u = S.regions[ri].u[k]; return u ? u.inf : 0; }
 function defenseAt(S, k, ri) { let d = 0; for (const x of enemiesIn(S, k, ri)) d += S.regions[ri].u[x].inf * 1.5; const r = S.regions[ri]; return d * terrainDef(ri) * bldDef(r); }
@@ -577,7 +582,10 @@ function aiSea(S, k) {
     if (f.mv > 0 && rnd(S) < 0.5) { const nx = D.seas[zi].adj[Math.floor(rnd(S) * D.seas[zi].adj.length)]; if (!S.seas[nx].f[k]) sail(S, k, zi, nx); }
   }
   const enemy = new Set(); S.regions.forEach((r, i) => { if (atWar(S, k, r.owner)) enemy.add(i); });
-  const amph = enemy.size && (invading(S, k) || !landReach(S, k, enemy));
+  // 바다 건너 공격: 침공국이거나, 땅길이 없고 바다 건너 적보다 1.2배 넘게 강할 때만 (약하면 지킨다)
+  const foes = Object.keys(S.war[k]).filter(x => S.nations[x].alive);
+  const strong = foes.length && power(S, k) > 1.2 * Math.max(...foes.map(x => power(S, x)));
+  const amph = enemy.size && (invading(S, k) || (!landReach(S, k, enemy) && strong));
   const tgt = amph ? invTarget(S, k) : null;
   // 바다의 군대
   for (let zi = 0; zi < S.seas.length; zi++) {
@@ -604,7 +612,7 @@ function aiSea(S, k) {
     const goals = new Set(D.regions[tgt].sea), front = frontier(S, k);
     for (const i of owned(S, k)) {
       if (!S.regions[i].b.includes('port')) continue;
-      const keep = i === S.nations[k].cap ? 4 : 2; // 본토 수비는 남긴다
+      const keep = invading(S, k) ? (i === S.nations[k].cap ? 6 : 4) : (i === S.nations[k].cap ? 4 : 2); // 본토 수비는 남긴다
       const c = movable(S, k, i, i).inf - keep; if (c < 2) continue;
       const zi = D.regions[i].sea.slice().sort((a, b) => seaDist(a, goals) - seaDist(b, goals))[0]; if (zi == null) continue;
       if (embark(S, k, i, zi, c)) continue;
@@ -627,7 +635,7 @@ function endRound(S) {
   S.regions.forEach((r, i) => { for (const k in r.u) if (atWar(S, k, r.owner) && uCount(r.u[k]) && !enemiesIn(S, k, i).length) capture(S, k, i); });
   // 설원 소모, 보급
   S.regions.forEach((r, i) => { for (const k in r.u) {
-    if (D.regions[i].terrain === 'snow' && k !== 'sita' && r.owner !== k) takeLoss(r.u[k], Math.max(1, Math.ceil(uCount(r.u[k]) / 5))); // 설원: 침입군은 5부대마다 1씩 잃는다
+    if (D.regions[i].terrain === 'snow' && k !== 'sita' && r.owner !== k) takeLoss(r.u[k], Math.max(1, Math.ceil(uCount(r.u[k]) / 3))); // 설원: 침입군은 3부대마다 1씩 잃는다
     const ok = r.owner === k || allied(S, k, r.owner) || D.regions[i].adj.some(j => S.regions[j].owner === k || allied(S, k, S.regions[j].owner));
     if (!ok) takeLoss(r.u[k], 1);
   } });
@@ -669,7 +677,7 @@ function scripted(S) {
         // 군항: 항구가 2곳보다 적으면 해안 지역에 항구를 더 준다
         const coast = mine.filter(i => D.regions[i].coastal);
         for (const i of coast) { if (mine.filter(j => S.regions[j].b.includes('port')).length >= 2) break; if (!S.regions[i].b.includes('port')) S.regions[i].b.push('port'); }
-        // 침공 보너스 군대: 지역 수 ×5 (시타 +10). 시타는 항구에, 버나드는 첫 목표와 맞닿은 국경에 둔다
+        // 침공 보너스 군대: 지역 수 ×8 (시타 +10). 시타는 항구에, 버나드는 첫 목표와 맞닿은 국경에 둔다
         const add = mine.length * INV_BONUS + (k === 'sita' ? 10 : 0);
         const ports = mine.filter(i => S.regions[i].b.includes('port'));
         const tgt = new Set(INVADE[k][0]);
